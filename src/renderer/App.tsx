@@ -113,6 +113,9 @@ export function App() {
   const fdaDismissed = useRef(false);
   const permBanner = useSignal<{ count: number } | null>(null);
 
+  /* Scan progressive state (mirrors prototype) */
+  const scanProgress = useSignal<{ running: boolean; found: number; pending: Set<string>; order: FileNode[]; lockedInView: number; startedAt: number; justMeasured: string | null; timers: number[] }>({ running: false, found: 0, pending: new Set<string>(), order: [], lockedInView: 0, startedAt: 0, justMeasured: null, timers: [] });
+
   useSignalEffect(() => { document.documentElement.setAttribute('data-theme', viewState.value.theme); });
 
   const runCleanups = () => { cleanups.current.forEach((fn) => { try { fn(); } catch { /* noop */ } }); cleanups.current = []; };
@@ -141,10 +144,23 @@ export function App() {
     blooming.value = true;
     setTimeout(() => { blooming.value = false; }, 300);
     const isHomeScan = dir === homeDirStr.value;
+
+    /* Build progressive scan state from nodes as they arrive */
+    scanProgress.value = { running: true, found: 0, pending: new Set(), order: [], lockedInView: 0, startedAt: Date.now(), justMeasured: null as string | null, timers: [] };
+
     cleanups.current.push(diskApi.onEntry((entry) => {
       if (scanIdRef.current !== id) return;
       nodes.value = [...nodes.value.filter((n) => n.id !== entry.id), entry];
       if (isHomeScan) homeSizes.value = { ...homeSizes.value, [entry.path]: entry.size };
+
+      /* Add to progressive scan state */
+      const sp = scanProgress.value;
+      if (!entry.needsPermission) {
+        sp.pending.add(entry.id);
+        sp.order.push(entry);
+      } else {
+        sp.lockedInView++;
+      }
     }));
     cleanups.current.push(diskApi.onWorking((names) => {
       if (scanIdRef.current !== id) return;
@@ -164,6 +180,9 @@ export function App() {
         if (first) inspected.value = first;
         pendingSelect.current = null;
       }
+      const sp = scanProgress.value;
+      sp.running = false;
+      sp.pending.clear();
       const locked = nodes.value.filter((n) => n.needsPermission).length;
       if (locked > 0 && fdaGranted.value !== true) {
         permBanner.value = { count: locked };
@@ -277,10 +296,11 @@ export function App() {
       if (donePaths.length) {
         removeLocal(donePaths);
         const pairs = res.done.filter((d) => d.dest).map((d) => ({ from: d.path, dest: d.dest }));
+        const api = diskApi;
         banner.value = {
           text: `Moved ${donePaths.length} item${donePaths.length === 1 ? '' : 's'} to Trash.`,
           actionLabel: 'Put Back',
-          action: () => { const api = diskApi; if (api) void api.restore(pairs).then(() => handleScan(currentPath.value, false)); },
+          action: () => { if (api) void api.restore(pairs).then(() => handleScan(currentPath.value, false)); },
         };
         setTimeout(() => { if (banner.value?.text.startsWith('Moved')) banner.value = null; }, 8000);
       }
@@ -384,7 +404,7 @@ export function App() {
       const q = query.value.toLowerCase();
       list = list.filter((n) => n.name.toLowerCase().includes(q));
     }
-    // During scanning, keep arrival order (stable) to prevent jumping rows
+    /* During scanning, keep arrival order (stable) to prevent jumping rows */
     if (scanning.value) return list;
     const { key, dir } = sort.value;
     const val = (n: FileNode): number | string => key === 'name' ? n.name.toLowerCase() : key === 'pct' ? (n.percentOfParent ?? 0) : key === 'modified' ? n.modified : key === 'items' ? (n.itemCount ?? 0) : n.size;
@@ -686,20 +706,36 @@ export function App() {
     );
   };
 
-  const favorites = homeDirStr.value ? [
-    { name: 'Home', path: homeDirStr.value, key: 'home' },
-    { name: 'Desktop', path: joinPath(homeDirStr.value, 'Desktop'), key: 'folder' },
-    { name: 'Downloads', path: joinPath(homeDirStr.value, 'Downloads'), key: 'folder' },
-    { name: 'Documents', path: joinPath(homeDirStr.value, 'Documents'), key: 'folder' },
-    { name: 'Library', path: joinPath(homeDirStr.value, 'Library'), key: 'folder' },
-    { name: '.Trash', path: joinPath(homeDirStr.value, '.Trash'), key: 'trash' },
-  ] : [];
-  const favMax = Math.max(1, ...favorites.map((f) => homeSizes.value[f.path] ?? 0));
+  /* Unified sidebar: volumes + favorites in one list, with star icons for favorites */
+  const sidebarItems = (() => {
+    const items: Array<{ name: string; path: string; key: string; isVolume: boolean; isFavorite: boolean; locked?: boolean }> = [];
+    (vols.length ? vols : [{ name: 'Macintosh HD', mountPoint: '/', totalBytes: diskInfo.value?.totalBytes ?? 0, freeBytes: diskInfo.value?.freeBytes ?? 0 }]).forEach((v: any) => {
+      items.push({ name: v.name, path: v.mountPoint, key: 'volume', isVolume: true, isFavorite: false });
+    });
+    if (homeDirStr.value) {
+      const favs = [
+        { name: 'Home', path: homeDirStr.value, key: 'home' },
+        { name: 'Desktop', path: joinPath(homeDirStr.value, 'Desktop'), key: 'folder' },
+        { name: 'Downloads', path: joinPath(homeDirStr.value, 'Downloads'), key: 'folder' },
+        { name: 'Documents', path: joinPath(homeDirStr.value, 'Documents'), key: 'folder' },
+        { name: 'Library', path: joinPath(homeDirStr.value, 'Library'), key: 'folder' },
+        { name: '.Trash', path: joinPath(homeDirStr.value, '.Trash'), key: 'trash' },
+      ];
+      favs.forEach((f) => {
+        const locked = fdaGranted.value !== true && ['Desktop', 'Documents', 'Downloads'].includes(f.name);
+        items.push({ name: f.name, path: f.path, key: f.key, isVolume: false, isFavorite: true, locked });
+      });
+    }
+    return items;
+  })();
+
   const favIcon = (key: string) => key === 'home'
     ? <svg className="sidebar-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /><polyline points="9 21 9 13 15 13 15 21" /></svg>
     : key === 'trash'
       ? <svg className="sidebar-item-icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
       : <svg className="sidebar-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" /></svg>;
+
+  const starIcon = <svg className="sidebar-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>;
 
   return (
     <>
@@ -729,7 +765,7 @@ export function App() {
           <button type="button" className="nav-btn nav-labeled" id="btnForward" aria-label="Forward" title="Forward (Cmd+Right)" disabled={historyIdx.value >= historyArr.value.length - 1} onClick={goForward}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg><span className="nav-label">Forward</span>
           </button>
-          </div>
+        </div>
 
         <div className="menu-wrap">
           <button
@@ -901,38 +937,24 @@ export function App() {
 
       <main className="app-body" id="main-content">
         <aside className="sidebar" aria-label="Volumes and favorites" data-od-id="sidebar" ref={(el: any) => { sidebarRef.current = el; }}>
-          <h2 className="sidebar-section-title">Volumes</h2>
           <ul className="sidebar-list">
-            {(vols.length ? vols : [{ name: 'Macintosh HD', mountPoint: '/', totalBytes: diskInfo.value?.totalBytes ?? 0, freeBytes: diskInfo.value?.freeBytes ?? 0 }]).map((v: any) => (
-              <li
-                key={v.mountPoint} className={`sidebar-item${currentPath.value === v.mountPoint ? ' active' : ''}`} tabIndex={0}
-                aria-current={currentPath.value === v.mountPoint ? 'true' : undefined}
-                onClick={() => handleScan(v.mountPoint)}
-                onKeyDown={(e: any) => { if (e.key === 'Enter') handleScan(v.mountPoint); }}
-              >
-                <svg className="sidebar-item-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2" /><line x1="6" y1="18" x2="6" y2="18" /><line x1="18" y1="18" x2="18" y2="18" /><line x1="7" y1="12" x2="7" y2="12" /></svg>
-                <span className="sidebar-item-name">{v.name}</span>
-                <span className="sidebar-item-size">{v.totalBytes ? formatBytes(v.totalBytes) : '—'}</span>
-              </li>
-            ))}
-          </ul>
-
-          <h2 className="sidebar-section-title">Favorites</h2>
-          <ul className="sidebar-list" id="favoritesList">
-            {favorites.map((f) => {
-              const size = homeSizes.value[f.path];
-              const locked = fdaGranted.value !== true && ['Desktop', 'Documents', 'Downloads'].includes(f.name);
+            {sidebarItems.map((item) => {
+              const size = homeSizes.value[item.path];
+              const isActive = currentPath.value === item.path;
               return (
                 <li
-                  key={f.path} className={`sidebar-item${currentPath.value === f.path ? ' active' : ''}`} tabIndex={0}
-                  aria-current={currentPath.value === f.path ? 'true' : undefined}
-                  onClick={() => { if (guardPermission({ id: f.path, path: f.path, name: f.name, needsPermission: locked, measuring: false } as any)) return; handleScan(f.path); }}
-                  onKeyDown={(e: any) => { if (e.key === 'Enter') { if (guardPermission({ id: f.path, path: f.path, name: f.name, needsPermission: locked, measuring: false } as any)) return; handleScan(f.path); } }}
+                  key={item.path} className={`sidebar-item${isActive ? ' active' : ''}`} tabIndex={0}
+                  aria-current={isActive ? 'true' : undefined}
+                  onClick={() => { if (guardPermission({ id: item.path, path: item.path, name: item.name, needsPermission: !!item.locked, measuring: false } as any)) return; handleScan(item.path); }}
+                  onKeyDown={(e: any) => { if (e.key === 'Enter') { if (guardPermission({ id: item.path, path: item.path, name: item.name, needsPermission: !!item.locked, measuring: false } as any)) return; handleScan(item.path); } }}
                 >
-                  {favIcon(f.key)}
-                  <span className="sidebar-item-name">{f.name}</span>
-                  <span className={`sidebar-item-size${locked ? ' is-locked' : ''}`}>{locked ? <><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Permission needed</> : size ? formatBytes(size) : '—'}</span>
-                  {size && !locked ? <span className="cap-bar" aria-hidden="true"><span className="cap-fill" style={{ width: `${Math.max(3, (size / favMax) * 100)}%` }} /></span> : null}
+                  <div className="sidebar-item-main">
+                    {favIcon(item.key)}
+                    <span className="sidebar-item-name">{item.name}</span>
+                    {item.isFavorite ? starIcon : null}
+                  </div>
+                  <span className={`sidebar-item-size${item.locked ? ' is-locked' : ''}`}>{item.locked ? <><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> Permission needed</> : size ? formatBytes(size) : '—'}</span>
+                  {size && !item.locked ? <span className="cap-bar" aria-hidden="true"><span className="cap-fill" style={{ width: `${Math.max(3, (size / Math.max(1, ...sidebarItems.filter(f => f.isFavorite).map(f => homeSizes.value[f.path] ?? 0))) * 100)}%` }} /></span> : null}
                 </li>
               );
             })}
@@ -1160,14 +1182,20 @@ export function App() {
         <aside className="inspector" aria-label="Inspector" data-od-id="inspector" ref={(el: any) => { inspectorRef.current = el; }}>
           <div className="inspector-content">
             {!displayNode ? (
-              <div className="inspector-empty" id="inspectorEmpty">
+              /* Folder summary when nothing selected */
+              <div className="inspector-folder-summary" id="inspectorEmpty">
                 <svg className="inspector-empty-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /><polyline points="3.27 6.96 12 12.01 20.73 6.96" /><line x1="12" y1="22.08" x2="12" y2="12" /></svg>
-                <p className="inspector-empty-title">Select an item</p>
-                <p className="inspector-empty-desc">Click to inspect · Cmd+click to add · Shift+click for a range · Double-click a folder to open it · Cmd+Backspace trashes the selection</p>
-                <div className="inspector-hints" style={{marginTop:'1rem',fontSize:'var(--text-xs)',color:'var(--ink-2)',lineHeight:1.6}}>
+                <h3 className="inspector-folder-name">{currentPath.value === '/' ? 'Macintosh HD' : leafOf(currentPath.value)}</h3>
+                <p className="inspector-folder-path">{currentPath.value}</p>
+                <dl className="inspector-dl" style={{marginTop:'1rem'}}>
+                  <div className="dl-row"><dt>Items</dt><dd>{list.length.toLocaleString('en-US')}</dd></div>
+                  <div className="dl-row"><dt>Total size</dt><dd>{formatBytes(totalNow)}</dd></div>
+                </dl>
+                <div className="inspector-hints" style={{marginTop:'1.5rem',fontSize:'var(--text-xs)',color:'var(--ink-2)',lineHeight:1.6}}>
                   <div>⌘F Search · ⌘L Edit path · Space Quick Look</div>
                   <div>⌘←/→ Back/Forward · ⌘↑ Parent · ⌘↓/Enter Open</div>
                   <div>⌃⌘N New Text File · ⇧⌘N New Folder</div>
+                  <div>⌘⌫ Trash selection · Double-click folder to open</div>
                 </div>
               </div>
             ) : (
@@ -1251,6 +1279,11 @@ export function App() {
           {statusMsg.value ?? (scanning.value ? `Scanning ${leafOf(currentPath.value)}...${workingNames.value.length ? ` Measuring ${workingNames.value.join(', ')}...` : ''}` : scannedText.value || `${formatBytes(totalNow)} on disk`)}
         </span>
         <span className="status-right">Disk Jockey 1.0</span>
+        {!scanning.value && !isSearchActive ? (
+          <span className="status-hints" style={{marginLeft:'1rem',fontSize:'var(--text-xs)',color:'var(--ink-3)',whiteSpace:'nowrap'}}>
+            ⌘F Search · ⌘L Path · Space QL · ⌘←/→ Nav · ⌘↑ Up · ⌘↓/Enter Open · ⌘⌫ Trash
+          </span>
+        ) : null}
       </footer>
     </div>
 

@@ -1587,6 +1587,17 @@
   .sidebar-item-size.is-locked { display: flex; align-items: center; gap: var(--space-half); color: var(--warn); font-weight: 600; }
   .sidebar-item-size.is-locked svg { width: 0.75rem; height: 0.75rem; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
 
+  .sidebar-grip { width: 0.875rem; height: 0.875rem; flex: 0 0 auto; color: var(--ink-3); opacity: 0; transition: opacity var(--motion-fast) var(--ease-standard); cursor: grab; }
+  .sidebar-item:hover .sidebar-grip, .sidebar-item:focus-visible .sidebar-grip, .sidebar-item:focus-within .sidebar-grip { opacity: 1; }
+  .sidebar-star-wrap { flex: 0 0 auto; display: flex; align-items: center; }
+  .sidebar-star { width: 0.75rem; height: 0.75rem; fill: var(--accent); stroke: none; opacity: 0.85; }
+  .sidebar-item.dragging { opacity: 0.45; }
+  .sidebar-item.drag-over { box-shadow: inset 0 0 0 1px var(--accent); background: var(--hover); }
+
+  .onboard-list { margin: 0 0 var(--space-5); padding: 0; list-style: none; }
+  .onboard-list li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1) 0; font-size: var(--text-sm); line-height: 1.5; color: var(--ink-2); }
+  .onboard-kbd { flex: 0 0 auto; min-width: 3.75rem; text-align: center; padding: var(--space-half) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); color: var(--ink); font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 600; }
+
   .perm-banner { border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
   .btn-perm-grant { flex: 0 0 auto; height: var(--control-h-sm); }
 
@@ -1645,10 +1656,6 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
         <span class="nav-label">Forward</span>
       </button>
-      <button type="button" class="nav-btn nav-labeled" id="btnUpCmd" aria-label="Up one level" title="Up one level (Cmd+Up)" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
-        <span class="nav-label">Up</span>
-      </button>
     </div>
 
 
@@ -1666,17 +1673,17 @@
 
     <div class="search-wrapper">
       <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input type="search" class="search-input" id="searchInput" placeholder="Search" aria-label="Search files and folders" spellcheck="false">
+      <input type="search" class="search-input" id="searchInput" placeholder="Search" aria-label="Search files and folders" title="Search (Cmd+F)" spellcheck="false">
       <button type="button" class="search-clear is-hidden" id="btnClearSearch" aria-label="Clear search" title="Clear search">&times;</button>
       <kbd class="search-hint" aria-hidden="true">&#8984;F</kbd>
     </div>
 
     <div class="view-toggle" role="group" aria-label="View" data-od-id="view-toggle">
-      <button type="button" id="btnViewMap" aria-pressed="true" title="Map view">
+      <button type="button" id="btnViewMap" aria-pressed="false" title="Map view">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></svg>
         <span class="view-label">Map</span>
       </button>
-      <button type="button" id="btnViewList" aria-pressed="false" title="List view">
+      <button type="button" id="btnViewList" aria-pressed="true" title="List view">
         <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
         <span class="view-label">List</span>
       </button>
@@ -1698,7 +1705,7 @@
       </div>
     </div>
 
-    <button type="button" class="btn-scan" id="btnScan" data-od-id="scan-button">Scan folder</button>
+    <button type="button" class="btn-scan" id="btnScan" title="Scan folder (Cmd+R)" data-od-id="scan-button">Scan folder</button>
 
     <div class="disk-gauge" role="img" tabindex="0" title="Disk usage breakdown: 283 GB used of 460 GB — 177 GB free. Library 96 GB · .colima 63 GB · .cache 37 GB · .npm 27 GB" aria-label="Disk usage: 283 GB of 460 GB used, 177 GB free" data-od-id="disk-gauge">
       <div class="gauge-segments" aria-hidden="true">
@@ -1725,7 +1732,7 @@
       <ol class="breadcrumb-list" id="breadcrumbList"></ol>
     </nav>
     <div class="path-input-wrap" id="pathInputWrap">
-      <input type="text" class="path-input" id="pathInput" value="/Users/user/Library" placeholder="/Users/user/Library" aria-label="Path. Press Command L to edit, Enter to open" spellcheck="false" autocomplete="off">
+      <input type="text" class="path-input" id="pathInput" value="/Users/user/Library" placeholder="/Users/user/Library" aria-label="Path. Press Command L to edit, Enter to open" title="Path — Cmd+L to edit, Enter to open" spellcheck="false" autocomplete="off">
       <kbd class="path-hint" aria-hidden="true">&#8984;L</kbd>
     </div>
     <div class="hidden-toggle">
@@ -1746,61 +1753,67 @@
 
   <!-- Body -->
   <main class="app-body">
-    <aside class="sidebar" aria-label="Volumes and favorites" data-od-id="sidebar">
-      <h2 class="sidebar-section-title">Volumes</h2>
-      <ul class="sidebar-list">
-        <li class="sidebar-item" tabindex="0">
+    <aside class="sidebar" aria-label="Locations" data-od-id="sidebar">
+      <h2 class="sidebar-section-title">Locations</h2>
+      <ul class="sidebar-list" id="sidebarList">
+        <li class="sidebar-item" tabindex="0" draggable="true" title="Open Macintosh HD — drag to reorder">
+          <svg class="sidebar-grip" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="19" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="19" r="1.3" fill="currentColor" stroke="none"/></svg>
           <svg class="sidebar-item-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><line x1="6" y1="18" x2="6" y2="18"/><line x1="18" y1="18" x2="18" y2="18"/><line x1="7" y1="12" x2="7" y2="12"/></svg>
           <span class="sidebar-item-name">Macintosh HD</span>
           <span class="sidebar-item-size">460 GB</span>
         </li>
-      </ul>
-
-      <h2 class="sidebar-section-title">Favorites</h2>
-      <ul class="sidebar-list" id="favoritesList">
-        <li class="sidebar-item" tabindex="0">
+        <li class="sidebar-item" tabindex="0" draggable="true" title="Open Home — drag to reorder">
+          <svg class="sidebar-grip" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="19" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="19" r="1.3" fill="currentColor" stroke="none"/></svg>
           <svg class="sidebar-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><polyline points="9 21 9 13 15 13 15 21"/></svg>
-          <span class="sidebar-item-name">Home</span>
+          <span class="sidebar-item-name">Home</span><span class="sidebar-star-wrap" title="Favorite"><svg class="sidebar-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6L3.2 9.4l6.1-.8z"/></svg></span>
           <span class="sidebar-item-size">&mdash;</span>
         </li>
-        <li class="sidebar-item" tabindex="0">
+        <li class="sidebar-item" tabindex="0" draggable="true" title="Open Desktop — drag to reorder">
+          <svg class="sidebar-grip" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="19" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="19" r="1.3" fill="currentColor" stroke="none"/></svg>
           <svg class="sidebar-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-          <span class="sidebar-item-name">Desktop</span>
+          <span class="sidebar-item-name">Desktop</span><span class="sidebar-star-wrap" title="Favorite"><svg class="sidebar-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6L3.2 9.4l6.1-.8z"/></svg></span>
           <span class="sidebar-item-size">21 GB</span>
         </li>
-        <li class="sidebar-item" tabindex="0">
+        <li class="sidebar-item" tabindex="0" draggable="true" title="Open Downloads — drag to reorder">
+          <svg class="sidebar-grip" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="19" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="19" r="1.3" fill="currentColor" stroke="none"/></svg>
           <svg class="sidebar-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-          <span class="sidebar-item-name">Downloads</span>
+          <span class="sidebar-item-name">Downloads</span><span class="sidebar-star-wrap" title="Favorite"><svg class="sidebar-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6L3.2 9.4l6.1-.8z"/></svg></span>
           <span class="sidebar-item-size">8 GB</span>
         </li>
-        <li class="sidebar-item" tabindex="0">
+        <li class="sidebar-item" tabindex="0" draggable="true" title="Open Documents — drag to reorder">
+          <svg class="sidebar-grip" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="19" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="19" r="1.3" fill="currentColor" stroke="none"/></svg>
           <svg class="sidebar-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-          <span class="sidebar-item-name">Documents</span>
+          <span class="sidebar-item-name">Documents</span><span class="sidebar-star-wrap" title="Favorite"><svg class="sidebar-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6L3.2 9.4l6.1-.8z"/></svg></span>
           <span class="sidebar-item-size">3 GB</span>
         </li>
-        <li class="sidebar-item active" tabindex="0" aria-current="true">
+        <li class="sidebar-item active" tabindex="0" draggable="true" title="Open Library — drag to reorder" aria-current="true">
+          <svg class="sidebar-grip" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="19" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="19" r="1.3" fill="currentColor" stroke="none"/></svg>
           <svg class="sidebar-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-          <span class="sidebar-item-name">Library</span>
+          <span class="sidebar-item-name">Library</span><span class="sidebar-star-wrap" title="Favorite"><svg class="sidebar-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6L3.2 9.4l6.1-.8z"/></svg></span>
           <span class="sidebar-item-size">96 GB</span>
         </li>
-        <li class="sidebar-item" tabindex="0">
+        <li class="sidebar-item" tabindex="0" draggable="true" title="Open .colima — drag to reorder">
+          <svg class="sidebar-grip" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="19" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="19" r="1.3" fill="currentColor" stroke="none"/></svg>
           <svg class="sidebar-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-          <span class="sidebar-item-name">.colima</span>
+          <span class="sidebar-item-name">.colima</span><span class="sidebar-star-wrap" title="Favorite"><svg class="sidebar-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6L3.2 9.4l6.1-.8z"/></svg></span>
           <span class="sidebar-item-size">63 GB</span>
         </li>
-        <li class="sidebar-item" tabindex="0">
+        <li class="sidebar-item" tabindex="0" draggable="true" title="Open .cache — drag to reorder">
+          <svg class="sidebar-grip" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="19" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="19" r="1.3" fill="currentColor" stroke="none"/></svg>
           <svg class="sidebar-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-          <span class="sidebar-item-name">.cache</span>
+          <span class="sidebar-item-name">.cache</span><span class="sidebar-star-wrap" title="Favorite"><svg class="sidebar-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6L3.2 9.4l6.1-.8z"/></svg></span>
           <span class="sidebar-item-size">37 GB</span>
         </li>
-        <li class="sidebar-item" tabindex="0">
+        <li class="sidebar-item" tabindex="0" draggable="true" title="Open .npm — drag to reorder">
+          <svg class="sidebar-grip" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="19" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="19" r="1.3" fill="currentColor" stroke="none"/></svg>
           <svg class="sidebar-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-          <span class="sidebar-item-name">.npm</span>
+          <span class="sidebar-item-name">.npm</span><span class="sidebar-star-wrap" title="Favorite"><svg class="sidebar-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6L3.2 9.4l6.1-.8z"/></svg></span>
           <span class="sidebar-item-size">27 GB</span>
         </li>
-        <li class="sidebar-item" tabindex="0">
+        <li class="sidebar-item" tabindex="0" draggable="true" title="Open .Trash — drag to reorder">
+          <svg class="sidebar-grip" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="5" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="9" cy="19" r="1.3" fill="currentColor" stroke="none"/><circle cx="15" cy="19" r="1.3" fill="currentColor" stroke="none"/></svg>
           <svg class="sidebar-item-icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-          <span class="sidebar-item-name">.Trash</span>
+          <span class="sidebar-item-name">.Trash</span><span class="sidebar-star-wrap" title="Favorite"><svg class="sidebar-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6L3.2 9.4l6.1-.8z"/></svg></span>
           <span class="sidebar-item-size">20 GB</span>
         </li>
       </ul>
@@ -1847,7 +1860,7 @@
         <div class="inspector-empty" id="inspectorEmpty">
           <svg class="inspector-empty-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
           <p class="inspector-empty-title">Select an item</p>
-          <p class="inspector-empty-desc">Click to inspect · Cmd+click to add · Shift+click for a range · Double-click a folder to open it · Cmd+Backspace trashes the selection</p>
+          <p class="inspector-empty-desc">Click to inspect · Cmd+click to add · Shift+click for a range · Double-click a folder to open it · Space for Quick Look · Cmd+Backspace to trash · Cmd+F search · Cmd+L path · Cmd+Up parent · Cmd+Down open</p>
         </div>
 
         <div class="inspector-detail is-hidden" id="inspectorDetail">
@@ -1862,7 +1875,7 @@
             </button>
           </div>
           <dl class="inspector-dl" id="inspectorDl"></dl>
-          <p class="inspector-hint is-hidden" id="inspectorHint">Click to inspect · Cmd+click to add · Shift+click for a range · Double-click a folder to open it · Cmd+Backspace trashes the selection</p>
+          <p class="inspector-hint is-hidden" id="inspectorHint">Click to inspect · Cmd+click to add · Shift+click for a range · Double-click a folder to open it · Space for Quick Look · Cmd+Backspace to trash · Cmd+F search · Cmd+L path · Cmd+Up parent · Cmd+Down open</p>
           <button type="button" class="btn-secondary btn-copy-path" id="btnCopyPath" aria-label="Copy Path" aria-haspopup="menu" aria-expanded="false" title="Copy Path">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
             <span id="btnCopyPathLabel">Copy Path</span>
@@ -1905,7 +1918,7 @@
   <footer class="statusbar" role="status" aria-live="polite" data-od-id="statusbar">
     <span class="scan-shimmer" id="scanShimmer" aria-hidden="true"><span class="scan-shimmer-fill"></span></span>
     <span class="status-left" id="statusCount">11 items &middot; 283 GB</span>
-    <span class="status-center" id="statusScanned">Scanned in 4.2s</span>
+    <span class="status-center" id="statusScanned">Cmd+F search &middot; Cmd+L path &middot; Space Quick Look &middot; Cmd+Backspace trash</span>
     <span class="status-right">Disk Jockey 1.0</span>
   </footer>
   </div>
@@ -1918,6 +1931,25 @@
       <div class="modal-actions">
         <button type="button" class="btn-flat" id="modalCancel">Cancel</button>
         <button type="button" class="btn-secondary btn-danger" id="modalConfirm">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- First-run onboarding (one-time) -->
+  <div class="modal-overlay" id="onboardingModal" role="dialog" aria-modal="true" aria-labelledby="onboardTitle" data-od-id="onboarding-modal">
+    <div class="modal">
+      <h2 class="modal-title" id="onboardTitle">Welcome to Disk Jockey</h2>
+      <p class="modal-message">Disk Jockey shows what is taking up space on your Mac. A few gestures make it fast:</p>
+      <ul class="onboard-list">
+        <li><span class="onboard-kbd">&#8984;F &middot; &#8984;L</span><span>Search anywhere, or edit the path directly</span></li>
+        <li><span class="onboard-kbd">Double-click</span><span>Open a folder &middot; &#8984;&#8593; up &middot; &#8984;&#8595; open selected</span></li>
+        <li><span class="onboard-kbd">Space</span><span>Quick Look preview &middot; click the map centre to go up</span></li>
+        <li><span class="onboard-kbd">&#8984;&#9003;</span><span>Move the selection to Trash right away</span></li>
+        <li><span class="onboard-kbd">&#8984;click</span><span>Mark items &middot; Shift+click selects a range</span></li>
+      </ul>
+      <div class="modal-actions">
+        <button type="button" class="btn-flat" id="btnOnboardLater">Not now</button>
+        <button type="button" class="btn-scan" id="btnOnboardStart">Start scanning</button>
       </div>
     </div>
   </div>
@@ -2146,7 +2178,7 @@
   var bannerRetryHandler = null;
   var pendingPaste = null;
   var currentLocation = "Library";
-  var viewMode = "map";
+  var viewMode = "list";
   var hoveredId = null;
   var mapTooltipEl = null;
   var currentPath = [];
@@ -2191,7 +2223,6 @@
   var splitterInspector = document.getElementById("splitterInspector");
   var btnBack = document.getElementById("btnBack");
   var btnForward = document.getElementById("btnForward");
-  var btnUpCmdEl = document.getElementById("btnUpCmd");
   var btnClearSearchEl = document.getElementById("btnClearSearch");
   var gaugeEl = document.querySelector(".disk-gauge");
   var btnScan = document.getElementById("btnScan");
@@ -2248,6 +2279,11 @@
   var btnGrantAccessEl = document.getElementById("btnGrantAccess");
   var btnPermBannerCloseEl = document.getElementById("btnPermBannerClose");
   var scanShimmerEl = document.getElementById("scanShimmer");
+  var onboardingEl = document.getElementById("onboardingModal");
+  var btnOnboardStartEl = document.getElementById("btnOnboardStart");
+  var btnOnboardLaterEl = document.getElementById("btnOnboardLater");
+  var sidebarListEl = document.getElementById("sidebarList");
+  var draggedSidebarItem = null;
 
   function formatDisplayDate(value) {
     var m = /^([A-Za-z]{3}) (\d{1,2}), (\d{4})$/.exec(value);
@@ -2310,6 +2346,52 @@
     fdaState = state;
     try { localStorage.setItem("dj-fda", state); } catch (err) {}
     updateSidebarLocks();
+  }
+
+  function markOnboarded() {
+    try { localStorage.setItem("dj-onboarded", "1"); } catch (err) {}
+  }
+
+  function hideOnboarding() {
+    if (onboardingEl) onboardingEl.classList.remove("visible");
+    markOnboarded();
+  }
+
+  function showOnboarding() {
+    if (!onboardingEl) return;
+    var done = false;
+    try { done = localStorage.getItem("dj-onboarded") === "1"; } catch (err) {}
+    if (done) return;
+    try {
+      if (new URLSearchParams(window.location.search).has("state")) return;
+    } catch (err) {}
+    onboardingEl.classList.add("visible");
+    if (btnOnboardStartEl) btnOnboardStartEl.focus();
+  }
+
+  function persistSidebarOrder() {
+    if (!sidebarListEl) return;
+    var names = [];
+    sidebarListEl.querySelectorAll(".sidebar-item").forEach(function (item) {
+      var n = item.querySelector(".sidebar-item-name");
+      if (n) names.push(n.textContent.trim());
+    });
+    try { localStorage.setItem("dj-sidebar-order", JSON.stringify(names)); } catch (err) {}
+  }
+
+  function restoreSidebarOrder() {
+    if (!sidebarListEl) return;
+    var names = null;
+    try { names = JSON.parse(localStorage.getItem("dj-sidebar-order") || "null"); } catch (err) {}
+    if (!names || !names.length) return;
+    names.forEach(function (name) {
+      var match = null;
+      sidebarListEl.querySelectorAll(".sidebar-item").forEach(function (item) {
+        var n = item.querySelector(".sidebar-item-name");
+        if (n && n.textContent.trim() === name) match = item;
+      });
+      if (match) sidebarListEl.appendChild(match);
+    });
   }
 
   function openFdaModal() {
@@ -2552,7 +2634,7 @@
       if (!searchQuery) return true;
       return r.name.toLowerCase().indexOf(searchQuery) !== -1 || r.path.toLowerCase().indexOf(searchQuery) !== -1;
     });
-    rows.sort(compareRows);
+    if (!scan.running) rows.sort(compareRows);
     return rows;
   }
 
@@ -2567,10 +2649,12 @@
   function getSearchResults() {
     if (!searchQuery) return [];
     var q = searchQuery;
-    return scopeSourceRows().filter(function (r) {
+    var found = scopeSourceRows().filter(function (r) {
       if (!showHidden && isHiddenRow(r)) return false;
       return r.name.toLowerCase().indexOf(q) !== -1 || r.path.toLowerCase().indexOf(q) !== -1;
-    }).sort(function (a, b) { return b.sizeBytes - a.sizeBytes; });
+    });
+    if (!scan.running) found.sort(function (a, b) { return b.sizeBytes - a.sizeBytes; });
+    return found;
   }
 
   function activeRows() {
@@ -4242,7 +4326,7 @@
         inspectorHintEl.textContent = "This folder is protected by macOS. Click it to see how to grant Full Disk Access.";
         inspectorHintEl.classList.remove("is-hidden");
       } else {
-        inspectorHintEl.textContent = "Click to inspect \u00b7 Cmd+click to add \u00b7 Shift+click for a range \u00b7 Double-click a folder to open it \u00b7 Cmd+Backspace trashes the selection";
+        inspectorHintEl.textContent = "Click to inspect \u00b7 Cmd+click to add \u00b7 Shift+click for a range \u00b7 Double-click a folder to open it \u00b7 Space for Quick Look \u00b7 Cmd+Backspace to trash \u00b7 Cmd+F search \u00b7 Cmd+L path \u00b7 Cmd+Up parent \u00b7 Cmd+Down open";
         inspectorHintEl.classList.toggle("is-hidden", !row._folderSummary);
       }
     }
@@ -4337,7 +4421,6 @@
   function renderNavState() {
     btnBack.disabled = currentPath.length === 0;
     btnForward.disabled = forwardStack.length === 0;
-    if (btnUpCmdEl) btnUpCmdEl.disabled = currentPath.length === 0;
     if (btnUpEl) btnUpEl.disabled = currentPath.length === 0;
   }
 
@@ -4523,7 +4606,7 @@
     renderScanTick();
     if (!order.length) { finishScan(); return; }
     var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var step = reduced ? 90 : 340;
+    var step = reduced ? 45 : Math.max(45, Math.min(140, Math.round(1500 / Math.max(1, order.length))));
     order.forEach(function (row, i) {
       var t = setTimeout(function () {
         if (gen !== scan.gen || !scan.running) return;
@@ -4537,7 +4620,7 @@
           var done = setTimeout(function () {
             if (gen !== scan.gen || !scan.running) return;
             finishScan();
-          }, reduced ? 30 : 260);
+          }, reduced ? 30 : 120);
           scan.timers.push(done);
         }
       }, step * (i + 1));
@@ -5127,13 +5210,15 @@
 
   btnBack.addEventListener("click", goBack);
   btnForward.addEventListener("click", goForward);
-  if (btnUpCmdEl) btnUpCmdEl.addEventListener("click", goBackLevel);
   btnScan.addEventListener("click", handleScanButton);
   if (btnOpenFdaSettingsEl) btnOpenFdaSettingsEl.addEventListener("click", grantFdaAndScan);
   if (btnContinueWithoutFdaEl) btnContinueWithoutFdaEl.addEventListener("click", continueWithoutFda);
   if (btnGrantedScanEl) btnGrantedScanEl.addEventListener("click", grantFdaAndScan);
   if (btnGrantAccessEl) btnGrantAccessEl.addEventListener("click", grantFdaAndScan);
   if (btnPermBannerCloseEl) btnPermBannerCloseEl.addEventListener("click", hidePermBanner);
+  if (btnOnboardStartEl) btnOnboardStartEl.addEventListener("click", function () { hideOnboarding(); handleScanButton(); });
+  if (btnOnboardLaterEl) btnOnboardLaterEl.addEventListener("click", function () { hideOnboarding(); if (btnScan) btnScan.focus(); });
+  if (onboardingEl) onboardingEl.addEventListener("click", function (e) { if (e.target === onboardingEl) hideOnboarding(); });
   btnCloseQuickLook.addEventListener("click", hideQuickLook);
   btnQuickPrev.addEventListener("click", function () { stepQuickLook(-1); });
   btnQuickNext.addEventListener("click", function () { stepQuickLook(1); });
@@ -5167,10 +5252,51 @@
     }
     item.addEventListener("click", activate);
     item.addEventListener("keydown", function (e) {
+      if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && sidebarListEl) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.key === "ArrowUp" && item.previousElementSibling) sidebarListEl.insertBefore(item, item.previousElementSibling);
+        else if (e.key === "ArrowDown" && item.nextElementSibling) sidebarListEl.insertBefore(item.nextElementSibling, item);
+        persistSidebarOrder();
+        item.focus();
+        return;
+      }
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         activate();
       }
+    });
+    item.addEventListener("dragstart", function (e) {
+      draggedSidebarItem = item;
+      item.classList.add("dragging");
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = "move";
+        try {
+          var dl = item.querySelector(".sidebar-item-name");
+          e.dataTransfer.setData("text/plain", dl ? dl.textContent.trim() : "");
+        } catch (err) {}
+      }
+    });
+    item.addEventListener("dragend", function () {
+      item.classList.remove("dragging");
+      draggedSidebarItem = null;
+      document.querySelectorAll(".sidebar-item.drag-over").forEach(function (i) { i.classList.remove("drag-over"); });
+      persistSidebarOrder();
+    });
+    item.addEventListener("dragover", function (e) {
+      if (!draggedSidebarItem || draggedSidebarItem === item) return;
+      e.preventDefault();
+      document.querySelectorAll(".sidebar-item.drag-over").forEach(function (i) { if (i !== item) i.classList.remove("drag-over"); });
+      item.classList.add("drag-over");
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+    });
+    item.addEventListener("drop", function (e) {
+      e.preventDefault();
+      item.classList.remove("drag-over");
+      if (!draggedSidebarItem || draggedSidebarItem === item || !sidebarListEl) return;
+      sidebarListEl.insertBefore(draggedSidebarItem, item);
+      persistSidebarOrder();
+      draggedSidebarItem.focus();
     });
     item.addEventListener("pointerenter", function () {
       var label = item.querySelector(".sidebar-item-name");
@@ -5200,7 +5326,9 @@
     }
 
     if (e.key === "Escape") {
-      if (fdaModalEl && fdaModalEl.classList.contains("visible")) {
+      if (onboardingEl && onboardingEl.classList.contains("visible")) {
+        hideOnboarding();
+      } else if (fdaModalEl && fdaModalEl.classList.contains("visible")) {
         if (fdaState === null) continueWithoutFda();
         else hideFdaModal();
       } else if (progressModalEl.classList.contains("visible")) {
@@ -5597,9 +5725,10 @@
   }
 
   updateSortHeader();
+  restoreSidebarOrder();
   buildSidebarBars();
   updateSidebarLocks();
-  try { viewMode = localStorage.getItem("dj-view") === "map" ? "map" : "list"; } catch (err) {}
+  viewMode = "list";
   try { if (localStorage.getItem("dj-show-hidden") === "1") setShowHidden(true, true); } catch (err) {}
   var presetParams = new URLSearchParams(window.location.search);
   var presetState = presetParams.get("state");
@@ -5610,6 +5739,7 @@
   syncSidebar();
   initPanelWidths();
   applyPresetState(presetState, presetParams);
+  showOnboarding();
 </script>
 </body>
 </html>
