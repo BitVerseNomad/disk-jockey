@@ -3,7 +3,8 @@ export function formatBytes(bytes: number, decimals = 1): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   const i = Math.floor(Math.log(bytes) / Math.log(1024));
   const value = bytes / Math.pow(1024, i);
-  return `${value.toFixed(decimals)} ${units[i]}`;
+  const text = value.toFixed(decimals).replace(/\.0$/, '');
+  return `${text} ${units[i]}`;
 }
 
 export function formatBytesShort(bytes: number): string {
@@ -15,13 +16,29 @@ export function formatPercent(value: number, total: number): string {
   return `${Math.round((value / total) * 100)}%`;
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
 export function formatDate(ts: number): string {
+  if (!ts || !Number.isFinite(ts)) return '—';
   const date = new Date(ts);
-  return date.toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
+  return `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+export function kindLabel(kind: string | undefined, isDirectory?: boolean): string {
+  if (isDirectory) return 'Folder';
+  switch (kind) {
+    case 'folder': return 'Folder';
+    case 'disk-image': return 'Disk image';
+    case 'archive': return 'Archive';
+    case 'cache': return 'Cache';
+    case 'log': return 'Log';
+    case 'database': return 'Database';
+    case 'binary': return 'Binary';
+    case 'source': return 'Source code';
+    case 'document': return 'Document';
+    case 'media': return 'Media';
+    default: return 'File';
+  }
 }
 
 export function formatDateTime(ts: number): string {

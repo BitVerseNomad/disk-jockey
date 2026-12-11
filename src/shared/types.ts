@@ -74,11 +74,3 @@ export interface FilterState {
   sparseOnly: boolean;
   viewMode: ViewMode;
 }
-
-export interface CollectorItem {
-  id: string;
-  name: string;
-  path: string;
-  size: number;
-  kind: FileKind;
-}

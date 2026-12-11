@@ -15,6 +15,8 @@ export interface FileNode {
   depth: number;
   percentOfParent?: number;
   children?: FileNode[];
+  measuring?: boolean;        // scan still walking this subtree (size is partial/0)
+  needsPermission?: boolean;  // protected folder listed without Full Disk Access
 }
 
 export type FileKind =
@@ -51,14 +53,6 @@ export interface VolumeInfo {
   mountPoint: string;
   totalBytes: number;
   freeBytes: number;
-}
-
-export interface CollectorItem {
-  id: string;
-  name: string;
-  path: string;
-  size: number;
-  kind: FileKind;
 }
 
 export type ViewMode = 'table' | 'treemap' | 'largest';
@@ -101,10 +95,6 @@ export interface PreviewData {
   type: 'image' | 'text' | 'icon';
   data: string;          // data URI for image, text snippet, or icon name
   mimeType?: string;
-}
-
-export interface CollectorState {
-  items: CollectorItem[];
 }
 
 export interface ContextMenuAction {

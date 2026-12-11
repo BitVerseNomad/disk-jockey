@@ -18,6 +18,7 @@ export interface ViewState {
   columns: TableColumn[];
   inspectorOpen: boolean;
   sidebarCollapsed: boolean;
+  sidebarExpanded: boolean;
   theme: 'light' | 'dark';
 }
 
@@ -36,6 +37,7 @@ export const viewState = signal<ViewState>({
   columns: DEFAULT_COLUMNS,
   inspectorOpen: false,
   sidebarCollapsed: false,
+  sidebarExpanded: false,
   theme: 'light',
 });
 
@@ -77,7 +79,12 @@ export function setInspectorOpen(open: boolean) {
 }
 
 export function toggleSidebar() {
-  viewState.value = { ...viewState.value, sidebarCollapsed: !viewState.value.sidebarCollapsed };
+  const v = viewState.value;
+  const narrow = typeof window !== 'undefined' && window.innerWidth <= 1000;
+  const effectivelyCollapsed = v.sidebarCollapsed || (narrow && !v.sidebarExpanded);
+  viewState.value = effectivelyCollapsed
+    ? { ...v, sidebarCollapsed: false, sidebarExpanded: true }
+    : { ...v, sidebarCollapsed: true, sidebarExpanded: false };
 }
 
 export function setTheme(theme: 'light' | 'dark') {

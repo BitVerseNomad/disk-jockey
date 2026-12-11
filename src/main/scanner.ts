@@ -1,4 +1,7 @@
-import { lstat, readdir, statfs } from 'node:fs/promises';
+import { lstat, readdir, statfs, mkdir, cp, rm, rename, writeFile, open } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { promisify } from 'node:util';
 import { join, resolve, basename, dirname, extname, sep } from 'node:path';
 import { homedir } from 'node:os';
 import type { FileNode, FileKind, ScanProgress } from '../shared/ipc.js';
@@ -66,6 +69,29 @@ export async function getHomeDir(): Promise<string> {
   return HOME;
 }
 
+/* macOS asks per protected folder (Desktop/Documents/Downloads/...) unless the
+   app holds Full Disk Access. Detect FDA by trying to read the TCC database,
+   which is only readable with FDA — no prompt is triggered by doing so. */
+export async function hasFullDiskAccess(): Promise<boolean> {
+  let fh: Awaited<ReturnType<typeof open>> | null = null;
+  try {
+    fh = await open(join(HOME, 'Library', 'Application Support', 'com.apple.TCC', 'TCC.db'), 'r');
+    await fh.read(Buffer.alloc(1), 0, 1, 0);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (fh) { try { await fh.close(); } catch { /* noop */ } }
+  }
+}
+
+/* Folders macOS protects with a per-folder prompt. Scanning these without FDA
+   causes a prompt storm, so an unauthenticated scan lists them as locked
+   instead of walking them (no arbitrary px). */
+export const PROTECTED_HOME_NAMES = new Set([
+  'Desktop', 'Documents', 'Downloads', 'Pictures', 'Movies', 'Music', 'Google Drive',
+]);
+
 export async function getDiskInfo(dir: string = HOME): Promise<{ total: number; free: number } | null> {
   try {
     const st = await statfs(dir);
@@ -81,7 +107,7 @@ export async function getVolumes(): Promise<Array<{ name: string; mountPoint: st
   const volumes: Array<{ name: string; mountPoint: string; total: number; free: number }> = [];
   try {
     const st = await statfs(HOME);
-    volumes.push({ name: 'Macintosh HD', mountPoint: HOME, total: st.bsize * st.blocks, free: st.bsize * st.bavail });
+    volumes.push({ name: 'Macintosh HD', mountPoint: '/', total: st.bsize * st.blocks, free: st.bsize * st.bavail });
   } catch {}
   return volumes;
 }
@@ -89,7 +115,8 @@ export async function getVolumes(): Promise<Array<{ name: string; mountPoint: st
 async function walkSize(
   root: string,
   heap: Array<{ path: string; size: number; logical?: number; mtime: number; atime: number; birthtime: number }>,
-  isCancelled: () => boolean
+  isCancelled: () => boolean,
+  onProgress?: (partialTotal: number) => void
 ): Promise<{ total: number; skipped: number; files: number; dirs: number; aborted?: boolean }> {
   let total = 0;
   let skipped = 0;
@@ -149,6 +176,7 @@ async function walkSize(
             }
           }
         }
+        if (onProgress) { try { onProgress(total); } catch { /* noop */ } }
       }
     }
 
@@ -228,7 +256,6 @@ export async function moveToTrashDir(p: string): Promise<string> {
   const base = basename(p);
   let dest = join(TRASH_DIR, base);
   let i = 2;
-  const { existsSync } = await import('node:fs');
   while (existsSync(dest)) dest = join(TRASH_DIR, `${base} ${i++}`);
   try {
     await rename(p, dest);
@@ -256,8 +283,7 @@ export async function restoreFromTrash(pairs: Array<{ from: string; dest: string
       await mkdir(dirname(from), { recursive: true });
       let target = from;
       let i = 2;
-      const { existsSync } = await import('node:fs');
-      while (existsSync(target)) target = `${from} ${i++}`;
+          while (existsSync(target)) target = `${from} ${i++}`;
       await rename(dest, target);
       done.push({ path: target });
     } catch (err: unknown) {
@@ -270,14 +296,15 @@ export async function restoreFromTrash(pairs: Array<{ from: string; dest: string
 
 export async function deletePermanently(
   paths: Array<string>,
-  win: import('electron').BrowserWindow
+  win: import('electron').BrowserWindow,
+  skipConfirm = false
 ): Promise<{ done: Array<{ path: string; size: number }>; errors: Array<{ path: string; message: string }>; cancelled: boolean }> {
   const { dialog } = await import('electron');
   const { operable } = await import('./scanner.js');
   const { ok, errors } = await operable(paths);
   if (!ok.length) return { done: [], errors, cancelled: true };
   const total = ok.reduce((s, i) => s + i.size, 0);
-  const { response } = await dialog.showMessageBox(win, {
+  const { response } = skipConfirm ? { response: 1 } : await dialog.showMessageBox(win, {
     type: 'warning',
     buttons: ['Cancel', 'Delete permanently'],
     defaultId: 0,
@@ -343,11 +370,19 @@ export async function previewItem(p: string): Promise<{ thumbnail: string | null
   }
 }
 
+export interface ScanOptions {
+  /* When true (no Full Disk Access), protected home folders are listed as
+     locked instead of walked — measuring them would trigger one macOS
+     permission prompt per folder. */
+  skipProtected?: boolean;
+}
+
 export async function scanDirectory(
   dir: string,
   scanId: number,
   isCancelled: () => boolean,
-  send: (channel: string, payload: unknown) => void
+  send: (channel: string, payload: unknown) => void,
+  options?: ScanOptions
 ): Promise<void> {
   let entries: import('node:fs').Dirent[] = [];
   try {
@@ -385,12 +420,43 @@ export async function scanDirectory(
           continue;
         }
         const isDir = st.isDirectory();
+        const meta0 = metaOf(st);
+        const base = {
+          id: p,
+          name: ent.name,
+          path: p,
+          parentId: dir,
+          isDirectory: isDir,
+          isDir,
+          logicalSize: meta0.logical,
+          modified: meta0.mtime,
+          created: meta0.birthtime,
+          kind: kindOf(p, isDir, st),
+          depth: 0,
+        };
+        const sendEntry = (extra: Record<string, unknown>) =>
+          send('scan:entry', { scanId, entry: { ...base, ...extra } });
+
+        if (isDir && options?.skipProtected && resolve(dir) === HOME && PROTECTED_HOME_NAMES.has(ent.name)) {
+          sendEntry({ size: 0, itemCount: 0, items: 0, needsPermission: true, measuring: false });
+          continue;
+        }
         let size: number;
         let counts = { files: 0, dirs: 0 };
         if (isDir) {
           working.add(ent.name);
           sendWorking();
-          const r = await walkSize(p, heap, isCancelled);
+          /* Announce the entry immediately and stream partial sizes while it
+             is measured, so the UI fills progressively instead of sitting
+             blank until whole subtrees finish. */
+          sendEntry({ size: 0, itemCount: 0, items: 0, measuring: true });
+          let lastSent = 0;
+          const r = await walkSize(p, heap, isCancelled, (partial) => {
+            const now = Date.now();
+            if (now - lastSent < 250 || isCancelled()) return;
+            lastSent = now;
+            sendEntry({ size: partial, itemCount: 0, items: 0, measuring: true });
+          });
           working.delete(ent.name);
           sendWorking();
           if (r.aborted) return;
@@ -407,25 +473,11 @@ export async function scanDirectory(
           }
         }
         total += size;
-        const meta = metaOf(st);
-        send('scan:entry', {
-          scanId,
-          entry: {
-            id: p,
-            name: ent.name,
-            path: p,
-            parentId: dir,
-            isDirectory: isDir,
-            isDir,
-            size,
-            logicalSize: meta.logical,
-            itemCount: counts.files + counts.dirs,
-            items: counts.files + counts.dirs,
-            modified: meta.mtime,
-            created: meta.birthtime,
-            kind: kindOf(p, isDir, st),
-            depth: 0,
-          },
+        sendEntry({
+          size,
+          itemCount: counts.files + counts.dirs,
+          items: counts.files + counts.dirs,
+          measuring: false,
         });
       }
     }
@@ -435,4 +487,134 @@ export async function scanDirectory(
   }
   if (isCancelled()) return;
   send('scan:done', { scanId, total, skipped, topFiles: snapshot() });
+}
+
+const execFileAsync = promisify(execFile);
+
+function uniquePath(dir: string, name: string): string {
+  let candidate = join(dir, name);
+  if (!existsSync(candidate)) return candidate;
+  const ext = extname(name);
+  const stem = ext ? name.slice(0, -ext.length) : name;
+  let i = 2;
+  while (existsSync(join(dir, `${stem} ${i}${ext}`))) i++ ;
+  return join(dir, `${stem} ${i}${ext}`);
+}
+
+export interface CreatedItem { path: string; name: string; isDir: boolean; size: number; modified: number; kind: FileKind; }
+
+export async function createItem(dir: string, kind: 'folder' | 'text' | 'template'): Promise<CreatedItem> {
+  const targetDir = resolve(dir);
+  if (kind === 'folder') {
+    const p = uniquePath(targetDir, 'Untitled Folder');
+    await mkdir(p);
+    const st = await lstat(p);
+    return { path: p, name: basename(p), isDir: true, size: 0, modified: Math.round(st.mtimeMs), kind: 'folder' };
+  }
+  if (kind === 'template') {
+    const templatesDir = join(HOME, 'Templates');
+    try {
+      const names = (await readdir(templatesDir)).filter((n) => !n.startsWith('.'));
+      if (names.length) {
+        const src = join(templatesDir, names[0]);
+        const st = await lstat(src);
+        if (st.isFile()) {
+          const p = uniquePath(targetDir, names[0]);
+          await cp(src, p);
+          return { path: p, name: basename(p), isDir: false, size: allocatedSize(st), modified: Math.round(st.mtimeMs), kind: kindOf(p, false, st) };
+        }
+      }
+    } catch { /* fall through to blank text file */ }
+  }
+  const p = uniquePath(targetDir, 'untitled.txt');
+  await writeFile(p, '', { flag: 'wx' });
+  const st = await lstat(p);
+  return { path: p, name: basename(p), isDir: false, size: 0, modified: Math.round(st.mtimeMs), kind: 'document' };
+}
+
+export async function renameItem(from: string, newName: string): Promise<{ path: string; name: string }> {
+  const name = newName.trim();
+  if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\0')) {
+    throw new Error('That name is not valid.');
+  }
+  const src = resolve(from);
+  const dest = join(dirname(src), name);
+  if (dest === src) return { path: src, name };
+  if (existsSync(dest)) throw new Error(`An item named "${name}" already exists here.`);
+  await rename(src, dest);
+  return { path: dest, name };
+}
+
+export type CollisionPolicy = 'skip' | 'keepBoth' | 'replace';
+
+export async function copyOrMoveItems(
+  paths: string[],
+  destDir: string,
+  mode: 'copy' | 'move',
+  collision: CollisionPolicy
+): Promise<{ done: Array<{ from: string; to: string }>; errors: Array<{ path: string; message: string }> }> {
+  const dest = resolve(destDir);
+  const done: Array<{ from: string; to: string }> = [];
+  const errors: Array<{ path: string; message: string }> = [];
+  for (const raw of paths) {
+    const src = resolve(raw);
+    try {
+      const why = refusal(src);
+      if (why) throw new Error(`I did not touch this: ${why}`);
+      if (dirname(src) === dest && mode === 'move') throw new Error('That item is already in this folder.');
+      let target = join(dest, basename(src));
+      if (target === src) continue;
+      if (existsSync(target)) {
+        if (collision === 'skip') continue;
+        if (collision === 'keepBoth') target = uniquePath(dest, basename(src));
+        else await rm(target, { recursive: true, force: true });
+      }
+      if (mode === 'copy') {
+        await cp(src, target, { recursive: true, dereference: false });
+      } else {
+        try { await rename(src, target); }
+        catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== 'EXDEV') throw err;
+          await cp(src, target, { recursive: true, dereference: false });
+          await rm(src, { recursive: true, force: true });
+        }
+      }
+      done.push({ from: src, to: target });
+    } catch (err) {
+      errors.push({ path: src, message: (err as Error).message });
+    }
+  }
+  return { done, errors };
+}
+
+export interface SearchResult { name: string; path: string; size: number; logicalSize: number; modified: number; isDir: boolean; kind: FileKind; }
+
+export async function searchByName(query: string, onlyIn?: string): Promise<SearchResult[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const args: string[] = [];
+  if (onlyIn) args.push('-onlyin', resolve(onlyIn));
+  args.push('-name', q);
+  let stdout = '';
+  try {
+    const res = await execFileAsync('/usr/bin/mdfind', args, { maxBuffer: 8 * 1024 * 1024 });
+    stdout = String(res.stdout ?? '');
+  } catch {
+    return [];
+  }
+  const paths = stdout.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 250);
+  const results: SearchResult[] = [];
+  await Promise.all(paths.map(async (p) => {
+    try {
+      const st = await lstat(p);
+      const isDir = st.isDirectory();
+      const size = isDir ? await sizeOf(p) : allocatedSize(st);
+      results.push({
+        name: basename(p), path: p, size, logicalSize: st.size,
+        modified: Math.round(st.mtimeMs), isDir, kind: kindOf(p, isDir, st),
+      });
+    } catch { /* vanished between index and stat */ }
+  }));
+  results.sort((a, b) => b.size - a.size);
+  return results;
 }
