@@ -1,0 +1,12 @@
+node_modules/
+dist/
+release/
+*.dmg
+*.dmg.sha256
+.DS_Store
+test-results/
+playwright-report/
+shot*.mjs
+# tsc emit strays (real output goes to dist/)
+src/**/*.js
+src/**/*.d.ts
