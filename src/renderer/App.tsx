@@ -72,7 +72,7 @@ export function App() {
   const hoverNode = useSignal<FileNode | null>(null);
   const inspected = useSignal<FileNode | null>(null);
   const preview = useSignal<{ thumbnail: string | null; textPreview: string | null } | null>(null);
-  const viewMode = useSignal<ViewMode>('map');
+  const viewMode = useSignal<ViewMode>('list');
   const blooming = useSignal(false);
   const query = useSignal('');
   const scope = useSignal<Scope>('mac');
@@ -384,6 +384,8 @@ export function App() {
       const q = query.value.toLowerCase();
       list = list.filter((n) => n.name.toLowerCase().includes(q));
     }
+    // During scanning, keep arrival order (stable) to prevent jumping rows
+    if (scanning.value) return list;
     const { key, dir } = sort.value;
     const val = (n: FileNode): number | string => key === 'name' ? n.name.toLowerCase() : key === 'pct' ? (n.percentOfParent ?? 0) : key === 'modified' ? n.modified : key === 'items' ? (n.itemCount ?? 0) : n.size;
     return [...list].sort((a, b) => { const va = val(a), vb = val(b); const cmp = va < vb ? -1 : va > vb ? 1 : 0; return dir === 'asc' ? cmp : -cmp; });
@@ -727,10 +729,7 @@ export function App() {
           <button type="button" className="nav-btn nav-labeled" id="btnForward" aria-label="Forward" title="Forward (Cmd+Right)" disabled={historyIdx.value >= historyArr.value.length - 1} onClick={goForward}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg><span className="nav-label">Forward</span>
           </button>
-          <button type="button" className="nav-btn nav-labeled" id="btnUpCmd" aria-label="Up one level" title="Up one level (Cmd+Up)" disabled={parentOf(currentPath.value) === currentPath.value} onClick={goUp}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="18 15 12 9 6 15" /></svg><span className="nav-label">Up</span>
-          </button>
-        </div>
+          </div>
 
         <div className="menu-wrap">
           <button
@@ -1165,6 +1164,11 @@ export function App() {
                 <svg className="inspector-empty-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /><polyline points="3.27 6.96 12 12.01 20.73 6.96" /><line x1="12" y1="22.08" x2="12" y2="12" /></svg>
                 <p className="inspector-empty-title">Select an item</p>
                 <p className="inspector-empty-desc">Click to inspect · Cmd+click to add · Shift+click for a range · Double-click a folder to open it · Cmd+Backspace trashes the selection</p>
+                <div className="inspector-hints" style={{marginTop:'1rem',fontSize:'var(--text-xs)',color:'var(--ink-2)',lineHeight:1.6}}>
+                  <div>⌘F Search · ⌘L Edit path · Space Quick Look</div>
+                  <div>⌘←/→ Back/Forward · ⌘↑ Parent · ⌘↓/Enter Open</div>
+                  <div>⌃⌘N New Text File · ⇧⌘N New Folder</div>
+                </div>
               </div>
             ) : (
               <div className="inspector-detail" id="inspectorDetail">
