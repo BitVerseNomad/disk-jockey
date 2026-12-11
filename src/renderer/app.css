@@ -419,6 +419,7 @@
 
   .sidebar-item {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
     padding: 0.375rem var(--space-2);
@@ -427,18 +428,10 @@
     color: var(--ink);
   }
 
-  .sidebar-item-main {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
   .cap-bar {
     flex: 1 1 100%;
     height: 0.25rem;
-    margin: 0.125rem 0.125rem 0 0;
+    margin: 0.125rem 0.125rem 0 1.625rem;
     border-radius: 0.125rem;
     background: color-mix(in srgb, var(--line) 55%, transparent);
     overflow: hidden;
@@ -460,19 +453,6 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-
-  .sidebar-star {
-    width: 1.125rem;
-    height: 1.125rem;
-    flex: 0 0 auto;
-    stroke: var(--ink-3);
-    fill: none;
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .sidebar-item.active .sidebar-star { stroke: var(--accent); }
 
   .sidebar-item.active .sidebar-item-icon { stroke: var(--accent); }
 
@@ -559,14 +539,12 @@
 
   .map-stage { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; padding: var(--space-4); overflow: hidden; }
   .map-svg { width: min(34rem, 100%); height: auto; max-height: 100%; }
-  .map-svg.has-hover .map-segment { opacity: 0.38; }
-  .map-svg.has-hover .map-segment.is-hovered { opacity: 1; }
-  .map-segment { fill: var(--line-soft); stroke: var(--surface); stroke-width: 1.5; cursor: pointer; transition: fill 120ms ease, opacity 120ms ease; }
+  .map-segment { fill: var(--line-soft); stroke: var(--surface); stroke-width: 1.5; cursor: pointer; transition: fill 120ms ease, opacity 120ms ease, stroke-width 120ms ease; }
   .map-segment.is-folder { fill: color-mix(in srgb, var(--accent) 72%, var(--surface)); }
-  .map-segment:hover, .map-segment:focus-visible, .map-segment.is-hovered { fill: color-mix(in srgb, var(--accent) 38%, var(--surface)); outline: none; }
+  .map-segment:hover, .map-segment:focus-visible { fill: color-mix(in srgb, var(--accent) 38%, var(--surface)); stroke: var(--accent); stroke-width: 2.5; outline: none; }
   .map-segment.is-checked { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
-  .map-segment.is-checked:hover, .map-segment.is-checked:focus-visible, .map-segment.is-checked.is-hovered { fill: color-mix(in srgb, var(--accent) 38%, var(--surface)); }
-  .map-segment.is-pointed { stroke: var(--accent); stroke-width: 2.5; }
+  .map-segment.is-checked:hover, .map-segment.is-checked:focus-visible { fill: color-mix(in srgb, var(--accent) 38%, var(--surface)); }
+  .map-segment.is-selected { stroke: var(--accent); stroke-width: 2.5; }
   .map-center { fill: var(--surface-2); stroke: var(--line); cursor: pointer; }
   .map-center:hover, .map-center:focus-visible { fill: var(--hover); outline: none; }
   .map-label { fill: var(--ink); font-family: var(--font-sans); font-size: 0.6875rem; font-weight: 600; text-anchor: middle; pointer-events: none; }
@@ -588,22 +566,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-
-  .map-tooltip {
-    position: fixed;
-    z-index: 1200;
-    max-width: 17.5rem;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.16);
-    pointer-events: none;
-  }
-
-  .map-tooltip .tt-name { font-size: var(--text-sm); font-weight: 600; color: var(--ink); }
-  .map-tooltip .tt-path { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-2); overflow-wrap: anywhere; }
-  .map-tooltip .tt-meta { font-size: var(--text-xs); color: var(--ink-2); margin-top: 0.125rem; }
 
   .view-toggle { display: flex; flex: 0 0 auto; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; background: var(--surface); }
   .view-toggle button { height: 2rem; padding: 0 var(--space-3); border: none; background: transparent; color: var(--ink-2); font-family: inherit; font-size: var(--text-sm); font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: var(--space-1); }
@@ -1327,7 +1289,7 @@
   /* ============ Row states: cut, hidden, rename, preview ============ */
   .table-row.is-cut, .search-row.is-cut { opacity: 0.45; }
   .table-row.is-hidden-item, .search-row.is-hidden-item { opacity: 0.55; }
-  .table-row.is-previewed { box-shadow: inset 0 0 0 0.125rem var(--accent); }
+
   .table-row.is-revealed { animation: reveal-flash 900ms var(--ease-standard) 1; }
 
   @keyframes reveal-flash {
@@ -1506,7 +1468,6 @@
     to { opacity: 1; transform: scale(1); }
   }
   .map-svg.blooming .map-segment { animation: segment-bloom 240ms var(--ease-standard) both; }
-  .map-svg.has-hover .map-segment.is-hovered { stroke: var(--accent); stroke-width: 2.5; }
 
   @keyframes preview-in {
     from { opacity: 0; transform: translateY(0.1875rem); }

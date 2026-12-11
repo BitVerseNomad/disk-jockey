@@ -541,14 +541,12 @@
 
   .map-stage { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; padding: var(--space-4); overflow: hidden; }
   .map-svg { width: min(34rem, 100%); height: auto; max-height: 100%; }
-  .map-svg.has-hover .map-segment { opacity: 0.38; }
-  .map-svg.has-hover .map-segment.is-hovered { opacity: 1; }
-  .map-segment { fill: var(--line-soft); stroke: var(--surface); stroke-width: 1.5; cursor: pointer; transition: fill 120ms ease, opacity 120ms ease; }
+  .map-segment { fill: var(--line-soft); stroke: var(--surface); stroke-width: 1.5; cursor: pointer; transition: fill 120ms ease, opacity 120ms ease, stroke-width 120ms ease; }
   .map-segment.is-folder { fill: color-mix(in srgb, var(--accent) 72%, var(--surface)); }
-  .map-segment:hover, .map-segment:focus-visible, .map-segment.is-hovered { fill: color-mix(in srgb, var(--accent) 38%, var(--surface)); outline: none; }
+  .map-segment:hover, .map-segment:focus-visible { fill: color-mix(in srgb, var(--accent) 38%, var(--surface)); stroke: var(--accent); stroke-width: 2.5; outline: none; }
   .map-segment.is-checked { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 2; }
-  .map-segment.is-checked:hover, .map-segment.is-checked:focus-visible, .map-segment.is-checked.is-hovered { fill: color-mix(in srgb, var(--accent) 38%, var(--surface)); }
-  .map-segment.is-pointed { stroke: var(--accent); stroke-width: 2.5; }
+  .map-segment.is-checked:hover, .map-segment.is-checked:focus-visible { fill: color-mix(in srgb, var(--accent) 38%, var(--surface)); }
+  .map-segment.is-selected { stroke: var(--accent); stroke-width: 2.5; }
   .map-center { fill: var(--surface-2); stroke: var(--line); cursor: pointer; }
   .map-center:hover, .map-center:focus-visible { fill: var(--hover); outline: none; }
   .map-label { fill: var(--ink); font-family: var(--font-sans); font-size: 11px; font-weight: 600; text-anchor: middle; pointer-events: none; }
@@ -570,22 +568,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-
-  .map-tooltip {
-    position: fixed;
-    z-index: 1200;
-    max-width: 17.5rem;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.16);
-    pointer-events: none;
-  }
-
-  .map-tooltip .tt-name { font-size: var(--text-sm); font-weight: 600; color: var(--ink); }
-  .map-tooltip .tt-path { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--ink-2); overflow-wrap: anywhere; }
-  .map-tooltip .tt-meta { font-size: var(--text-xs); color: var(--ink-2); margin-top: 0.125rem; }
 
   .view-toggle { display: flex; flex: 0 0 auto; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; background: var(--surface); }
   .view-toggle button { height: 2rem; padding: 0 var(--space-3); border: none; background: transparent; color: var(--ink-2); font-family: inherit; font-size: var(--text-sm); font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: var(--space-1); }
@@ -1309,7 +1291,7 @@
   /* ============ Row states: cut, hidden, rename, preview ============ */
   .table-row.is-cut, .search-row.is-cut { opacity: 0.45; }
   .table-row.is-hidden-item, .search-row.is-hidden-item { opacity: 0.55; }
-  .table-row.is-previewed { box-shadow: inset 0 0 0 2px var(--accent); }
+
   .table-row.is-revealed { animation: reveal-flash 900ms var(--ease-standard) 1; }
 
   @keyframes reveal-flash {
@@ -1488,7 +1470,6 @@
     to { opacity: 1; transform: scale(1); }
   }
   .map-svg.blooming .map-segment { animation: segment-bloom 240ms var(--ease-standard) both; }
-  .map-svg.has-hover .map-segment.is-hovered { stroke: var(--accent); stroke-width: 2.5; }
 
   @keyframes preview-in {
     from { opacity: 0; transform: translateY(3px); }
@@ -1860,7 +1841,7 @@
         <div class="inspector-empty" id="inspectorEmpty">
           <svg class="inspector-empty-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
           <p class="inspector-empty-title">Select an item</p>
-          <p class="inspector-empty-desc">Click to inspect · Cmd+click to add · Shift+click for a range · Double-click a folder to open it · Space for Quick Look · Cmd+Backspace to trash · Cmd+F search · Cmd+L path · Cmd+Up parent · Cmd+Down open</p>
+          <p class="inspector-empty-desc">Click to select · click again to deselect · Cmd+click to add · Shift+click for a range · Double-click a folder to open it, a file for Quick Look · Space for Quick Look · Cmd+Backspace to trash · Cmd+F search · Cmd+L path · Cmd+Up parent · Cmd+Down open</p>
         </div>
 
         <div class="inspector-detail is-hidden" id="inspectorDetail">
@@ -1875,7 +1856,7 @@
             </button>
           </div>
           <dl class="inspector-dl" id="inspectorDl"></dl>
-          <p class="inspector-hint is-hidden" id="inspectorHint">Click to inspect · Cmd+click to add · Shift+click for a range · Double-click a folder to open it · Space for Quick Look · Cmd+Backspace to trash · Cmd+F search · Cmd+L path · Cmd+Up parent · Cmd+Down open</p>
+          <p class="inspector-hint is-hidden" id="inspectorHint">Click to select · click again to deselect · Cmd+click to add · Shift+click for a range · Double-click a folder to open it, a file for Quick Look · Space for Quick Look · Cmd+Backspace to trash · Cmd+F search · Cmd+L path · Cmd+Up parent · Cmd+Down open</p>
           <button type="button" class="btn-secondary btn-copy-path" id="btnCopyPath" aria-label="Copy Path" aria-haspopup="menu" aria-expanded="false" title="Copy Path">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
             <span id="btnCopyPathLabel">Copy Path</span>
@@ -1942,8 +1923,8 @@
       <p class="modal-message">Disk Jockey shows what is taking up space on your Mac. A few gestures make it fast:</p>
       <ul class="onboard-list">
         <li><span class="onboard-kbd">&#8984;F &middot; &#8984;L</span><span>Search anywhere, or edit the path directly</span></li>
-        <li><span class="onboard-kbd">Double-click</span><span>Open a folder &middot; &#8984;&#8593; up &middot; &#8984;&#8595; open selected</span></li>
-        <li><span class="onboard-kbd">Space</span><span>Quick Look preview &middot; click the map centre to go up</span></li>
+        <li><span class="onboard-kbd">Double-click</span><span>Open a folder, preview a file &middot; &#8984;&#8593; up &middot; &#8984;&#8595; open selected</span></li>
+        <li><span class="onboard-kbd">Click</span><span>Select and inspect &middot; click again to deselect &middot; Space for Quick Look &middot; click the map centre to go up</span></li>
         <li><span class="onboard-kbd">&#8984;&#9003;</span><span>Move the selection to Trash right away</span></li>
         <li><span class="onboard-kbd">&#8984;click</span><span>Mark items &middot; Shift+click selects a range</span></li>
       </ul>
@@ -2179,8 +2160,6 @@
   var pendingPaste = null;
   var currentLocation = "Library";
   var viewMode = "list";
-  var hoveredId = null;
-  var mapTooltipEl = null;
   var currentPath = [];
   var forwardStack = [];
   var selectionAnchorId = null;
@@ -2366,7 +2345,17 @@
       if (new URLSearchParams(window.location.search).has("state")) return;
     } catch (err) {}
     onboardingEl.classList.add("visible");
-    if (btnOnboardStartEl) btnOnboardStartEl.focus();
+    if (btnOnboardStartEl) {
+      var focusStart = function () {
+        if (!onboardingEl.classList.contains("visible")) return;
+        var ae = document.activeElement;
+        if (ae && ae !== document.body && ae !== btnOnboardStartEl) return;
+        btnOnboardStartEl.focus();
+      };
+      setTimeout(focusStart, 0);
+      if (window.requestAnimationFrame) window.requestAnimationFrame(focusStart);
+      setTimeout(focusStart, 350);
+    }
   }
 
   function persistSidebarOrder() {
@@ -2531,61 +2520,6 @@
       bar.appendChild(fill);
       item.appendChild(bar);
     });
-  }
-
-  function previewLocation(name) {
-    var loc = LOCATIONS[name];
-    if (!loc || !loc.rows.length) return;
-    var largest = loc.rows[0];
-    loc.rows.forEach(function (r) { if (r.sizeBytes > largest.sizeBytes) largest = r; });
-    renderInspector(largest.id);
-  }
-
-  function ensureMapTooltip() {
-    if (mapTooltipEl) return mapTooltipEl;
-    mapTooltipEl = document.createElement("div");
-    mapTooltipEl.className = "map-tooltip";
-    mapTooltipEl.id = "mapTooltip";
-    mapTooltipEl.hidden = true;
-    document.body.appendChild(mapTooltipEl);
-    return mapTooltipEl;
-  }
-
-  function showMapTip(row, e) {
-    var tip = ensureMapTooltip();
-    tip.innerHTML = "";
-    var name = document.createElement("div");
-    name.className = "tt-name";
-    name.textContent = row.name;
-    var path = document.createElement("div");
-    path.className = "tt-path";
-    path.textContent = row.path;
-    var meta = document.createElement("div");
-    meta.className = "tt-meta";
-    if (isLockedRow(row)) meta.textContent = "Permission needed \u2014 click to grant Full Access";
-    else if (isMeasuringRow(row)) meta.textContent = "Measuring\u2026";
-    else meta.textContent = row.sizeLabel + (row.logicalBytes ? " of " + fmtBytes(row.logicalBytes) : "") + " · " + row.pct.toFixed(1) + "% of disk";
-    tip.appendChild(name);
-    tip.appendChild(path);
-    tip.appendChild(meta);
-    tip.hidden = false;
-    moveMapTip(e);
-  }
-
-  function moveMapTip(e) {
-    if (!mapTooltipEl || mapTooltipEl.hidden) return;
-    var x = e.clientX + 14;
-    var y = e.clientY + 14;
-    var w = mapTooltipEl.offsetWidth || 280;
-    var h = mapTooltipEl.offsetHeight || 80;
-    if (x + w > window.innerWidth - 8) x = e.clientX - w - 10;
-    if (y + h > window.innerHeight - 8) y = e.clientY - h - 10;
-    mapTooltipEl.style.left = x + "px";
-    mapTooltipEl.style.top = y + "px";
-  }
-
-  function hideMapTip() {
-    if (mapTooltipEl) mapTooltipEl.hidden = true;
   }
 
   function currentRows() {
@@ -2940,8 +2874,7 @@
     tr.setAttribute("aria-selected", isSelected ? "true" : "false");
     if (measuring) tr.setAttribute("aria-label", "Measuring " + row.name);
     if (locked) tr.setAttribute("aria-label", row.name + ", permission needed");
-    tr.addEventListener("pointerenter", function () { hoveredId = row.id; });
-    tr.addEventListener("pointerleave", function () { if (hoveredId === row.id) hoveredId = null; });
+
 
     var nameCell = makeCell("cell cell-name");
     var entry = document.createElement("div");
@@ -3143,7 +3076,7 @@
     tr.appendChild(chevCell);
 
     tr.addEventListener("click", function (e) {
-      if (locked) { openFdaModal(); return; }
+      if (locked) { selectRow(row.id); openFdaModal(); return; }
       if (measuring) return;
       if (e.altKey) { selectRow(row.id); focusRowElement(row.id); copyPathForRows([row]); }
       else if (e.metaKey || e.ctrlKey) {
@@ -3165,7 +3098,7 @@
           renderInspector();
           focusRowElement(row.id);
         } else { selectRow(row.id); focusRowElement(row.id); }
-      } else { selectRow(row.id); focusRowElement(row.id); }
+      } else { toggleSelectRow(row.id, e.detail); focusRowElement(row.id); }
     });
     tr.addEventListener("dblclick", function (e) {
       e.preventDefault();
@@ -3738,14 +3671,11 @@
       revealRow(row, true);
     });
     el.appendChild(revealBtn);
-
-    el.addEventListener("pointerenter", function () { hoveredId = row.id; });
-    el.addEventListener("pointerleave", function () { if (hoveredId === row.id) hoveredId = null; });
     el.addEventListener("click", function (e) {
       if (e.altKey) { selectRow(row.id); el.focus(); copyPathForRows([row]); }
       else if (e.shiftKey) { selectRangeTo(row.id); el.focus(); }
       else if (e.metaKey || e.ctrlKey) { toggleCheckedId(row.id); el.focus(); }
-      else { selectRow(row.id); el.focus(); }
+      else { toggleSelectRow(row.id, e.detail); el.focus(); }
     });
     el.addEventListener("dblclick", function (e) {
       e.preventDefault();
@@ -3939,7 +3869,7 @@
     var row = rowById(id);
     if (!row) return;
     if (selectedId !== id && !checkedIds.has(id)) selectRow(id);
-    else renderInspector(id);
+    else renderInspector();
     var n = clipboard.ids.length;
     openContextMenu(x, y, [
       { label: "Open", action: function () { openRowList(id); } },
@@ -4251,37 +4181,35 @@
     return wrap;
   }
 
-  function renderInspector(previewId) {
+  function renderInspector() {
     syncDeleteButtons();
-    if (previewId === undefined || previewId === null) {
-      var checked = checkedActiveRows();
-      if (checked.length > 1) {
-        var totalSize = 0, totalItems = 0;
-        checked.forEach(function (r) { totalSize += r.sizeBytes; totalItems += r.items; });
-        inspectorEmpty.classList.add("is-hidden");
-        inspectorDetail.classList.remove("is-hidden");
-        inspectorPreview.className = "inspector-preview multiple";
-        inspectorPreview.innerHTML = '<svg class="inspector-preview-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/><path d="M3 17.5l9 5 9-5"/></svg>';
-        inspectorName.textContent = checked.length + " items";
-        inspectorPath.textContent = fmtBytes(totalSize) + " total";
-        inspectorDl.innerHTML = "";
-        inspectorDl.appendChild(dlRow("Size", fmtBytes(totalSize)));
-        inspectorDl.appendChild(dlRow("Kind", "Multiple"));
-        inspectorDl.appendChild(dlRow("Modified", "\u2014"));
-        inspectorDl.appendChild(dlRow("Created", "\u2014"));
-        inspectorDl.appendChild(dlRow("Items", totalItems.toLocaleString("en-US")));
-        if (inspectorHintEl) inspectorHintEl.classList.add("is-hidden");
-        document.body.classList.add("inspector-open");
-        return;
-      }
+    var checked = checkedActiveRows();
+    if (checked.length > 1) {
+      var totalSize = 0, totalItems = 0;
+      checked.forEach(function (r) { totalSize += r.sizeBytes; totalItems += r.items; });
+      inspectorEmpty.classList.add("is-hidden");
+      inspectorDetail.classList.remove("is-hidden");
+      inspectorPreview.className = "inspector-preview multiple";
+      inspectorPreview.innerHTML = '<svg class="inspector-preview-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/><path d="M3 17.5l9 5 9-5"/></svg>';
+      inspectorName.textContent = checked.length + " items";
+      inspectorPath.textContent = fmtBytes(totalSize) + " total";
+      inspectorDl.innerHTML = "";
+      inspectorDl.appendChild(dlRow("Size", fmtBytes(totalSize)));
+      inspectorDl.appendChild(dlRow("Kind", "Multiple"));
+      inspectorDl.appendChild(dlRow("Modified", "\u2014"));
+      inspectorDl.appendChild(dlRow("Created", "\u2014"));
+      inspectorDl.appendChild(dlRow("Items", totalItems.toLocaleString("en-US")));
+      if (inspectorHintEl) inspectorHintEl.classList.add("is-hidden");
+      document.body.classList.add("inspector-open");
+      return;
     }
-    var row = previewId !== undefined && previewId !== null ? rowById(previewId) : (selectedId !== null ? rowById(selectedId) : null);
+    var row = selectedId !== null ? rowById(selectedId) : null;
     if (!row) {
       var checkedNow = checkedActiveRows();
       if (checkedNow.length === 1) row = checkedNow[0];
     }
     if (!row) {
-      // Folder-summary default: with nothing pointed/selected the panel
+      // Folder-summary default: with nothing selected the panel
       // describes the current folder instead of an empty state.
       var folderRows = currentRows();
       var folderBytes = 0, folderItems = 0;
@@ -4326,7 +4254,7 @@
         inspectorHintEl.textContent = "This folder is protected by macOS. Click it to see how to grant Full Disk Access.";
         inspectorHintEl.classList.remove("is-hidden");
       } else {
-        inspectorHintEl.textContent = "Click to inspect \u00b7 Cmd+click to add \u00b7 Shift+click for a range \u00b7 Double-click a folder to open it \u00b7 Space for Quick Look \u00b7 Cmd+Backspace to trash \u00b7 Cmd+F search \u00b7 Cmd+L path \u00b7 Cmd+Up parent \u00b7 Cmd+Down open";
+        inspectorHintEl.textContent = "Click to select \u00b7 click again to deselect \u00b7 Cmd+click to add \u00b7 Shift+click for a range \u00b7 Double-click a folder to open it, a file for Quick Look \u00b7 Space for Quick Look \u00b7 Cmd+Backspace to trash \u00b7 Cmd+F search \u00b7 Cmd+L path \u00b7 Cmd+Up parent \u00b7 Cmd+Down open";
         inspectorHintEl.classList.toggle("is-hidden", !row._folderSummary);
       }
     }
@@ -4349,6 +4277,18 @@
     checkedIds = new Set();
     renderTable();
     renderInspector();
+  }
+
+  // Plain-click toggle: clicking the sole selected item deselects it (the
+  // inspector falls back to the current-folder summary); clicking any other
+  // item switches the selection to it. The second click of a double-click
+  // (detail 2) never deselects — the dblclick handler is about to act.
+  function toggleSelectRow(id, clickDetail) {
+    var tRow = rowById(id);
+    if (tRow && isMeasuringRow(tRow)) return;
+    var isSoleSelected = selectedId === id && checkedIds.size <= 1;
+    if (isSoleSelected && clickDetail !== 2) { clearSelection(); return; }
+    selectRow(id);
   }
 
   function clampPanelWidth(v, min, max) {
@@ -4498,7 +4438,6 @@
 
   function trashSelectionImmediately() {
     var targetIds = selectionRowsForActions().map(function (r) { return r.id; });
-    if (!targetIds.length && hoveredId !== null) targetIds = [hoveredId];
     if (!targetIds.length && selectedId !== null) targetIds = [selectedId];
     if (!targetIds.length) {
       var active = document.activeElement;
@@ -4755,8 +4694,6 @@
   function renderMap() {
     var rows = visibleRows().slice().sort(function (a, b) { return b.sizeBytes - a.sizeBytes; });
     mapView.innerHTML = "";
-    hideMapTip();
-    hoveredId = null;
 
     var ghostMode = loadingState && !scan.running;
     var pendingSet = new Set();
@@ -4815,7 +4752,7 @@
       } else if (!rows.length) {
         info.textContent = currentRows().length ? "No items match your search." : "This folder is empty.";
       } else {
-        info.textContent = currentTitle() + " \u00b7 " + fmtBytes(total) + " \u00b7 " + rows.length + (rows.length === 1 ? " item" : " items") + " \u2014 click a segment to open, click the centre to go up";
+        info.textContent = currentTitle() + " \u00b7 " + fmtBytes(total) + " \u00b7 " + rows.length + (rows.length === 1 ? " item" : " items") + " \u2014 click a segment to select it (again to deselect), double-click a folder to open it, click the centre to go up";
       }
     }
 
@@ -4860,7 +4797,7 @@
     svg.setAttribute("viewBox", "0 0 400 400");
     svg.setAttribute("class", "map-svg");
     svg.setAttribute("role", "group");
-    svg.setAttribute("aria-label", "Disk usage sunburst map. Hover or focus a segment to preview it, click a folder segment to open it, Command-click to mark it, Space for Quick Look.");
+    svg.setAttribute("aria-label", "Disk usage sunburst map. Click a segment to select it, double-click a folder segment to open it, double-click a file for Quick Look, Command-click to mark it, Space for Quick Look.");
 
     var cx = 200, cy = 200, r0 = 58;
     var hasChildren = rows.some(function (r) { return r.children && r.children.length; });
@@ -4887,67 +4824,25 @@
       seg.appendChild(title);
       seg.addEventListener("click", function (e) {
         if (pendingSet.has(row.id)) return;
-        if (isLockedRow(row)) { openFdaModal(); return; }
+        if (isLockedRow(row)) { selectRow(row.id); openFdaModal(); return; }
         if (e.metaKey || e.ctrlKey) toggleCheckedId(row.id);
-        else drillInto(row.id);
+        else toggleSelectRow(row.id, e.detail);
       });
       seg.addEventListener("dblclick", function (e) {
         e.preventDefault();
         e.stopPropagation();
-        revealRow(row, true);
+        openRowList(row.id);
       });
       seg.addEventListener("contextmenu", function (e) {
         e.preventDefault();
         e.stopPropagation();
         openItemContextMenu(row.id, e.clientX, e.clientY);
-      });
-      seg.addEventListener("pointerenter", function (e) {
-        if (pendingSet.has(row.id)) return;
-        hoveredId = row.id;
-        seg.classList.add("is-hovered");
-        svg.classList.add("has-hover");
-        renderInspector(row.id);
-        showMapTip(row, e);
-        setInfo(row);
-        var lr = tableBody.querySelector(".table-row[data-id='" + row.id + "']");
-        if (lr) lr.classList.add("is-previewed");
-      });
-      seg.addEventListener("pointermove", function (e) { moveMapTip(e); });
-      seg.addEventListener("contextmenu", function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        openItemContextMenu(row.id, e.clientX, e.clientY);
-      });
-      seg.addEventListener("pointerleave", function () {
-        hoveredId = null;
-        seg.classList.remove("is-hovered");
-        svg.classList.remove("has-hover");
-        hideMapTip();
-        renderInspector();
-        setInfo(null);
-        var lr = tableBody.querySelector(".table-row[data-id='" + row.id + "']");
-        if (lr) lr.classList.remove("is-previewed");
-      });
-      seg.addEventListener("focus", function () {
-        if (pendingSet.has(row.id)) return;
-        hoveredId = row.id;
-        renderInspector(row.id);
-        setInfo(row);
-        var lr = tableBody.querySelector(".table-row[data-id='" + row.id + "']");
-        if (lr) lr.classList.add("is-previewed");
-      });
-      seg.addEventListener("blur", function () {
-        hoveredId = null;
-        renderInspector();
-        setInfo(null);
-        var lr = tableBody.querySelector(".table-row[data-id='" + row.id + "']");
-        if (lr) lr.classList.remove("is-previewed");
       });
       seg.addEventListener("keydown", function (e) {
         if (e.key === "Enter") {
           e.preventDefault();
           if (e.metaKey || e.ctrlKey) toggleCheckedId(row.id);
-          else drillInto(row.id);
+          else openRowList(row.id);
         } else if (e.key === " ") {
           e.preventDefault();
           e.stopPropagation();
@@ -4968,7 +4863,7 @@
       seg.setAttribute("d", annularSector(cx, cy, r0, rInner1, a0, a1));
       var cls = "map-segment" + (row.type === "folder" ? " is-folder" : "") + (cutIds.has(row.id) ? " is-cut" : "") + (showHidden && isHiddenRow(row) ? " is-hidden-item" : "");
       if (checkedIds.has(row.id)) cls += " is-checked";
-      if (row.id === selectedId) cls += " is-pointed";
+      if (row.id === selectedId) cls += " is-selected";
       if (pendingSet.has(row.id)) cls += " is-measuring";
       if (isLockedRow(row)) cls += " is-locked";
       if (scan.justMeasuredId === row.id) cls += " just-measured";
@@ -5008,7 +4903,7 @@
           cseg.setAttribute("d", annularSector(cx, cy, rOuter0, rOuter1, ca0, ca1));
           var ccls = "map-segment" + (child.type === "folder" ? " is-folder" : "") + (cutIds.has(child.id) ? " is-cut" : "") + (showHidden && isHiddenRow(child) ? " is-hidden-item" : "");
           if (checkedIds.has(child.id)) ccls += " is-checked";
-          if (child.id === selectedId) ccls += " is-pointed";
+          if (child.id === selectedId) ccls += " is-selected";
           if (isLockedRow(child)) ccls += " is-locked";
           if (scan.justMeasuredId === child.id) ccls += " just-measured";
           cseg.setAttribute("class", ccls);
@@ -5298,16 +5193,7 @@
       persistSidebarOrder();
       draggedSidebarItem.focus();
     });
-    item.addEventListener("pointerenter", function () {
-      var label = item.querySelector(".sidebar-item-name");
-      previewLocation(label ? label.textContent.trim() : "");
-    });
-    item.addEventListener("pointerleave", function () { renderInspector(); });
-    item.addEventListener("focus", function () {
-      var label = item.querySelector(".sidebar-item-name");
-      previewLocation(label ? label.textContent.trim() : "");
-    });
-    item.addEventListener("blur", function () { renderInspector(); });
+
   });
 
   document.addEventListener("keydown", function (e) {

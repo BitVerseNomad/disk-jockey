@@ -30,48 +30,39 @@ export function human(n: number): string {
 }
 
 function allocatedSize(st: { blocks?: number; size: number }): number {
-  return typeof st.blocks === 'number' ? st.blocks * BLOCK_SIZE : st.size;
+  if (typeof st.blocks === 'number' && st.blocks > 0) return st.blocks * BLOCK_SIZE;
+  return st.size;
 }
 
-function metaOf(st: { size: number; mtimeMs: number; atimeMs: number; birthtimeMs: number }) {
+function metaOf(st: { mtimeMs: number; atimeMs: number; birthtimeMs: number; size: number }) {
   return {
-    logical: st.size,
     mtime: Math.round(st.mtimeMs),
     atime: Math.round(st.atimeMs),
     birthtime: Math.round(st.birthtimeMs),
+    logical: st.size,
   };
 }
 
-function kindOf(path: string, isDir: boolean, st: { size: number }): FileKind {
+function kindOf(p: string, isDir: boolean, st: { mode: number; size: number }): FileKind {
   if (isDir) return 'folder';
-  const ext = extname(path).toLowerCase();
-  if (['.dmg', '.iso', '.img', '.vmdk', '.vdi', '.qcow2', '.raw'].includes(ext)) return 'disk-image';
-  if (['.zip', '.tar', '.gz', '.bz2', '.xz', '.7z', '.rar'].includes(ext)) return 'archive';
-  if (['.cache', '.tmp', '.temp'].some((e) => path.endsWith(e))) return 'cache';
-  if (ext === '.log') return 'log';
-  if (['.db', '.sqlite', '.sqlite3', '.realm'].includes(ext)) return 'database';
-  if (['.bin', '.exe', '.dylib', '.so', '.dll', '.app', '.framework'].includes(ext)) return 'binary';
-  if (['.js', '.ts', '.tsx', '.jsx', '.py', '.rb', '.go', '.rs', '.java', '.c', '.h', '.cpp', '.swift', '.kt', '.sh', '.vue', '.svelte'].includes(ext)) return 'source';
-  if (['.pdf', '.doc', '.docx', '.rtf', '.odt', '.md', '.txt'].includes(ext)) return 'document';
-  if (['.mp4', '.mov', '.mkv', '.webm', '.avi', '.mp3', '.wav', '.flac', '.aac', '.ogg', '.m4a'].includes(ext)) return 'media';
+  const ext = extname(p).toLowerCase();
+  if (IMAGE_EXTS.has(ext)) return 'media';
+  if (TEXT_EXTS.has(ext)) return 'document';
+  if (ext === '.app') return 'app';
+  if (ext === '.dmg' || ext === '.iso' || ext === '.img') return 'disk-image';
+  if (ext === '.zip' || ext === '.tar' || ext === '.gz' || ext === '.bz2' || ext === '.xz' || ext === '.7z' || ext === '.rar') return 'archive';
+  if (ext === '.cache' || p.includes('/Caches/')) return 'cache';
+  if (ext === '.log' || p.includes('/Logs/')) return 'log';
+  if (ext === '.sqlite' || ext === '.db' || ext === '.realm') return 'database';
+  if (ext === '.bin' || ext === '.exe' || ext === '.so' || ext === '.dylib') return 'binary';
+  if (ext === '.js' || ext === '.ts' || ext === '.py' || ext === '.rs' || ext === '.go' || ext === '.swift' || ext === '.java' || ext === '.c' || ext === '.cpp' || ext === '.h' || ext === '.hpp') return 'source';
   return 'other';
-}
-
-function refusal(p: string): string | null {
-  const rp = resolve(p);
-  if (rp === '/') return 'the system root';
-  if (rp === HOME) return 'your home folder itself (pick items inside it)';
-  if (rp === TRASH_DIR || rp.startsWith(TRASH_DIR + sep)) return 'an item already in the Trash';
-  return null;
 }
 
 export async function getHomeDir(): Promise<string> {
   return HOME;
 }
 
-/* macOS asks per protected folder (Desktop/Documents/Downloads/...) unless the
-   app holds Full Disk Access. Detect FDA by trying to read the TCC database,
-   which is only readable with FDA — no prompt is triggered by doing so. */
 export async function hasFullDiskAccess(): Promise<boolean> {
   let fh: Awaited<ReturnType<typeof open>> | null = null;
   try {
@@ -85,12 +76,17 @@ export async function hasFullDiskAccess(): Promise<boolean> {
   }
 }
 
-/* Folders macOS protects with a per-folder prompt. Scanning these without FDA
-   causes a prompt storm, so an unauthenticated scan lists them as locked
-   instead of walking them (no arbitrary px). */
 export const PROTECTED_HOME_NAMES = new Set([
   'Desktop', 'Documents', 'Downloads', 'Pictures', 'Movies', 'Music', 'Google Drive',
 ]);
+
+function refusal(p: string): string | null {
+  const rp = resolve(p);
+  if (rp === '/') return 'the system root';
+  if (rp === HOME) return 'your home folder itself (pick items inside it)';
+  if (rp === TRASH_DIR || rp.startsWith(TRASH_DIR + sep)) return 'an item already in the Trash';
+  return null;
+}
 
 export async function getDiskInfo(dir: string = HOME): Promise<{ total: number; free: number } | null> {
   try {
@@ -110,100 +106,6 @@ export async function getVolumes(): Promise<Array<{ name: string; mountPoint: st
     volumes.push({ name: 'Macintosh HD', mountPoint: '/', total: st.bsize * st.blocks, free: st.bsize * st.bavail });
   } catch {}
   return volumes;
-}
-
-async function walkSize(
-  root: string,
-  heap: Array<{ path: string; size: number; logical?: number; mtime: number; atime: number; birthtime: number }>,
-  isCancelled: () => boolean,
-  onProgress?: (partialTotal: number) => void
-): Promise<{ total: number; skipped: number; files: number; dirs: number; aborted?: boolean }> {
-  let total = 0;
-  let skipped = 0;
-  let files = 0;
-  let dirs = 0;
-  const stack = [root];
-  let active = 0;
-  let settled = false;
-
-  return new Promise((resolve) => {
-    const done = (v: { total: number; skipped: number; files: number; dirs: number; aborted?: boolean }) => {
-      if (!settled) {
-        settled = true;
-        resolve(v);
-      }
-    };
-
-    async function processDir(dir: string) {
-      let names: string[];
-      try {
-        names = await readdir(dir);
-      } catch {
-        skipped++;
-        return;
-      }
-      for (let i = 0; i < names.length; i += 64) {
-        if (settled) return;
-        const batch = names.slice(i, i + 64);
-        const results = await Promise.all(
-          batch.map(async (name) => {
-            const p = join(dir, name);
-            try {
-              const st = await lstat(p);
-              if (st.isSymbolicLink()) return { size: 0 };
-              if (st.isDirectory()) return { dir: p };
-              const size = allocatedSize(st);
-              return { size, file: { path: p, size, ...metaOf(st) } };
-            } catch {
-              return { size: 0, bad: true };
-            }
-          })
-        );
-        for (const r of results) {
-          if ('bad' in r) { skipped++; continue; }
-          if ('dir' in r && r.dir) {
-            stack.push(r.dir);
-            dirs++;
-          } else if (!('dir' in r)) {
-            total += r.size;
-            files++;
-            if (r.file) {
-              heap.push(r.file);
-              if (heap.length > 300) {
-                heap.sort((a, b) => b.size - a.size);
-                heap.length = 60;
-              }
-            }
-          }
-        }
-        if (onProgress) { try { onProgress(total); } catch { /* noop */ } }
-      }
-    }
-
-    function pump() {
-      if (settled) return;
-      if (isCancelled()) {
-        done({ total, skipped, files, dirs, aborted: true });
-        return;
-      }
-      while (active < 12 && stack.length) {
-        active++;
-        const dir = stack.pop()!;
-        processDir(dir).then(() => {
-          active--;
-          if (settled) return;
-          if (isCancelled()) {
-            done({ total, skipped, files, dirs, aborted: true });
-            return;
-          }
-          if (!stack.length && active === 0) done({ total, skipped, files, dirs });
-          else pump();
-        });
-      }
-      if (!stack.length && active === 0) done({ total, skipped, files, dirs });
-    }
-    pump();
-  });
 }
 
 export async function sizeOf(p: string, isCancelled: () => boolean = () => false): Promise<number> {
@@ -234,60 +136,37 @@ export async function operable(
     if (seen.has(rp)) continue;
     seen.add(rp);
     const why = refusal(rp);
-    if (why) {
-      errors.push({ path: rp, message: `I did not touch this: ${why}.` });
-      continue;
-    }
+    if (why) { errors.push({ path: rp, message: why }); continue; }
     try {
-      await lstat(rp);
-      const size = knownSize !== null ? knownSize : await sizeOf(rp);
+      const st = await lstat(rp);
+      const size = knownSize ?? (st.isDirectory() ? await sizeOf(rp) : allocatedSize(st));
       ok.push({ path: rp, size });
-    } catch {
-      errors.push({ path: rp, message: 'No longer exists (or could not be read).' });
+    } catch (err) {
+      errors.push({ path: rp, message: (err as Error).message });
     }
   }
   return { ok, errors };
 }
 
 export async function moveToTrashDir(p: string): Promise<string> {
-  const { mkdir, rename } = await import('node:fs/promises');
-  const { shell } = await import('electron');
-  await mkdir(TRASH_DIR, { recursive: true });
   const base = basename(p);
   let dest = join(TRASH_DIR, base);
   let i = 2;
   while (existsSync(dest)) dest = join(TRASH_DIR, `${base} ${i++}`);
-  try {
-    await rename(p, dest);
-    return dest;
-  } catch (err: unknown) {
-    if ((err as NodeJS.ErrnoException).code === 'EXDEV') {
-      await shell.trashItem(p);
-      return '';
-    }
-    throw err;
-  }
+  await rename(p, dest);
+  return dest;
 }
 
-export async function restoreFromTrash(pairs: Array<{ from: string; dest: string }>): Promise<{ done: Array<{ path: string }>; errors: Array<{ path: string; message: string }> }> {
-  const { mkdir, rename } = await import('node:fs/promises');
-  const { shell } = await import('electron');
+export async function restoreFromTrash(
+  pairs: Array<{ from: string; dest: string }>
+): Promise<{ done: Array<{ path: string }>; errors: Array<{ path: string; message: string }> }> {
   const done: Array<{ path: string }> = [];
   const errors: Array<{ path: string; message: string }> = [];
   for (const { from, dest } of pairs) {
-    if (!dest) {
-      errors.push({ path: from, message: 'It went to the system Trash; restore it from Finder.' });
-      continue;
-    }
     try {
-      await mkdir(dirname(from), { recursive: true });
-      let target = from;
-      let i = 2;
-          while (existsSync(target)) target = `${from} ${i++}`;
-      await rename(dest, target);
-      done.push({ path: target });
-    } catch (err: unknown) {
-      if ((err as NodeJS.ErrnoException).code === 'EXDEV') await shell.trashItem(dest).catch(() => {});
+      await rename(from, dest);
+      done.push({ path: dest });
+    } catch (err) {
       errors.push({ path: from, message: (err as Error).message });
     }
   }
@@ -300,26 +179,23 @@ export async function deletePermanently(
   skipConfirm = false
 ): Promise<{ done: Array<{ path: string; size: number }>; errors: Array<{ path: string; message: string }>; cancelled: boolean }> {
   const { dialog } = await import('electron');
-  const { operable } = await import('./scanner.js');
-  const { ok, errors } = await operable(paths);
-  if (!ok.length) return { done: [], errors, cancelled: true };
-  const total = ok.reduce((s, i) => s + i.size, 0);
   const { response } = skipConfirm ? { response: 1 } : await dialog.showMessageBox(win, {
     type: 'warning',
-    buttons: ['Cancel', 'Delete permanently'],
+    title: 'Delete permanently?',
+    message: `${paths.length} item${paths.length === 1 ? '' : 's'} will be deleted immediately. This cannot be undone.`,
+    buttons: ['Cancel', 'Delete'],
     defaultId: 0,
     cancelId: 0,
-    message: `Delete ${ok.length} ${ok.length === 1 ? 'item' : 'items'} permanently?`,
-    detail: `Frees about ${human(total)}. This cannot be undone${errors.length ? `. Note: ${errors.length} item(s) were skipped (see list).` : '.'}`,
   });
-  if (response !== 1) return { done: [], errors, cancelled: true };
-  const { rm } = await import('node:fs/promises');
+  if (response === 0) return { done: [], errors: [], cancelled: true };
+
+  const { ok, errors } = await operable(paths);
   const done: Array<{ path: string; size: number }> = [];
   for (const item of ok) {
     try {
       await rm(item.path, { recursive: true, force: true });
-      done.push(item);
-    } catch (err: unknown) {
+      done.push({ path: item.path, size: item.size });
+    } catch (err) {
       errors.push({ path: item.path, message: (err as Error).message });
     }
   }
@@ -328,52 +204,39 @@ export async function deletePermanently(
 
 export async function revealItem(p: string): Promise<void> {
   const { shell } = await import('electron');
-  await shell.showItemInFolder(resolve(p));
+  shell.showItemInFolder(p);
 }
 
 export async function openItem(p: string): Promise<{ ok: boolean; error: string | null }> {
   const { shell } = await import('electron');
-  const err = await shell.openPath(resolve(p));
-  return { ok: !err, error: err ?? null };
+  try {
+    await shell.openPath(p);
+    return { ok: true, error: null };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
 }
 
 export async function previewItem(p: string): Promise<{ thumbnail: string | null; textPreview: string | null; error?: string }> {
-  const { readFile } = await import('node:fs/promises');
-  const { nativeImage } = await import('electron');
-  const rp = resolve(p);
   try {
-    const st = await lstat(rp);
-    const ext = extname(rp).toLowerCase();
-    const out = { thumbnail: null as string | null, textPreview: null as string | null };
-    if (!st.isDirectory()) {
-      if (IMAGE_EXTS.has(ext)) {
-        try {
-          const thumb = await nativeImage.createThumbnailFromPath(rp, { width: 480, height: 480 });
-          if (thumb && !thumb.isEmpty()) out.thumbnail = thumb.toDataURL();
-        } catch {}
-      }
-      const looksText = TEXT_EXTS.has(ext) || (ext === '' && st.size < 1024 * 1024);
-      if (!out.thumbnail && looksText && st.size > 0 && st.size <= 2 * 1024 * 1024) {
-        try {
-          const buf = await readFile(rp);
-          const head = buf.subarray(0, 6000);
-          const text = head.toString('utf8');
-          if (!text.includes('\uFFFD') || buf.length < 200) {
-            out.textPreview = text.slice(0, 4000);
-          }
-        } catch {}
-      }
+    const st = await lstat(p);
+    if (st.isDirectory()) return { thumbnail: null, textPreview: null };
+    const ext = extname(p).toLowerCase();
+    if (IMAGE_EXTS.has(ext)) {
+      return { thumbnail: `file://${p}`, textPreview: null };
     }
-    return out;
-  } catch (err: unknown) {
+    if (TEXT_EXTS.has(ext) && st.size < 200_000) {
+      const { readFile } = await import('node:fs/promises');
+      const content = await readFile(p, 'utf-8');
+      return { thumbnail: null, textPreview: content.slice(0, 5000) };
+    }
+    return { thumbnail: null, textPreview: null };
+  } catch (err) {
     return { thumbnail: null, textPreview: null, error: (err as Error).message };
   }
 }
 
 export interface ScanOptions {
-  /* When true (no Full Disk Access), protected home folders are listed as
-     locked instead of walked — measuring them would trigger one macOS
-     permission prompt per folder. */
   skipProtected?: boolean;
 }
 
@@ -391,6 +254,7 @@ export async function scanDirectory(
     send('scan:error', { scanId, message: (err as NodeJS.ErrnoException).code === 'EACCES' ? 'No permission to read this folder.' : (err as Error).message });
     return;
   }
+
   let total = 0;
   let skipped = 0;
   const working = new Set<string>();
@@ -399,8 +263,9 @@ export async function scanDirectory(
   const snapshot = () => [...heap].sort((a, b) => b.size - a.size).slice(0, 15);
   const timer = setInterval(() => {
     if (!isCancelled()) send('scan:topfiles', { scanId, topFiles: snapshot() });
-  }, 4000);
+  }, 2000);
   if (timer.unref) timer.unref();
+
   try {
     let next = 0;
     async function worker() {
@@ -446,14 +311,11 @@ export async function scanDirectory(
         if (isDir) {
           working.add(ent.name);
           sendWorking();
-          /* Announce the entry immediately and stream partial sizes while it
-             is measured, so the UI fills progressively instead of sitting
-             blank until whole subtrees finish. */
           sendEntry({ size: 0, itemCount: 0, items: 0, measuring: true });
           let lastSent = 0;
           const r = await walkSize(p, heap, isCancelled, (partial) => {
             const now = Date.now();
-            if (now - lastSent < 250 || isCancelled()) return;
+            if (now - lastSent < 150 || isCancelled()) return;
             lastSent = now;
             sendEntry({ size: partial, itemCount: 0, items: 0, measuring: true });
           });
@@ -481,12 +343,106 @@ export async function scanDirectory(
         });
       }
     }
-    await Promise.all(Array.from({ length: Math.min(8, entries.length) }, worker));
+    await Promise.all(Array.from({ length: Math.min(12, entries.length) }, worker));
   } finally {
     clearInterval(timer);
   }
   if (isCancelled()) return;
   send('scan:done', { scanId, total, skipped, topFiles: snapshot() });
+}
+
+async function walkSize(
+  root: string,
+  heap: Array<{ path: string; size: number; logical?: number; mtime: number; atime: number; birthtime: number }>,
+  isCancelled: () => boolean,
+  onProgress?: (partialTotal: number) => void
+): Promise<{ total: number; skipped: number; files: number; dirs: number; aborted?: boolean }> {
+  let total = 0;
+  let skipped = 0;
+  let files = 0;
+  let dirs = 0;
+  const stack = [root];
+  let active = 0;
+  let settled = false;
+
+  return new Promise((resolve) => {
+    const done = (v: { total: number; skipped: number; files: number; dirs: number; aborted?: boolean }) => {
+      if (!settled) {
+        settled = true;
+        resolve(v);
+      }
+    };
+
+    async function processDir(dir: string) {
+      let names: string[];
+      try {
+        names = await readdir(dir);
+      } catch {
+        skipped++;
+        return;
+      }
+      for (let i = 0; i < names.length; i += 128) {
+        if (settled) return;
+        const batch = names.slice(i, i + 128);
+        const results = await Promise.all(
+          batch.map(async (name) => {
+            const p = join(dir, name);
+            try {
+              const st = await lstat(p);
+              if (st.isSymbolicLink()) return { size: 0 };
+              if (st.isDirectory()) return { dir: p };
+              const size = allocatedSize(st);
+              return { size, file: { path: p, size, ...metaOf(st) } };
+            } catch {
+              return { size: 0, bad: true };
+            }
+          })
+        );
+        for (const r of results) {
+          if ('bad' in r) { skipped++; continue; }
+          if ('dir' in r && r.dir) {
+            stack.push(r.dir);
+            dirs++;
+          } else if (!('dir' in r)) {
+            total += r.size;
+            files++;
+            if (r.file) {
+              heap.push(r.file);
+              if (heap.length > 300) {
+                heap.sort((a, b) => b.size - a.size);
+                heap.length = 60;
+              }
+            }
+          }
+        }
+        if (onProgress) { try { onProgress(total); } catch { /* noop */ } }
+      }
+    }
+
+    function pump() {
+      if (settled) return;
+      if (isCancelled()) {
+        done({ total, skipped, files, dirs, aborted: true });
+        return;
+      }
+      while (active < 16 && stack.length) {
+        active++;
+        const dir = stack.pop()!;
+        processDir(dir).then(() => {
+          active--;
+          if (settled) return;
+          if (isCancelled()) {
+            done({ total, skipped, files, dirs, aborted: true });
+            return;
+          }
+          if (!stack.length && active === 0) done({ total, skipped, files, dirs });
+          else pump();
+        });
+      }
+      if (!stack.length && active === 0) done({ total, skipped, files, dirs });
+    }
+    pump();
+  });
 }
 
 const execFileAsync = promisify(execFile);
@@ -497,7 +453,7 @@ function uniquePath(dir: string, name: string): string {
   const ext = extname(name);
   const stem = ext ? name.slice(0, -ext.length) : name;
   let i = 2;
-  while (existsSync(join(dir, `${stem} ${i}${ext}`))) i++ ;
+  while (existsSync(join(dir, `${stem} ${i}${ext}`))) i++;
   return join(dir, `${stem} ${i}${ext}`);
 }
 

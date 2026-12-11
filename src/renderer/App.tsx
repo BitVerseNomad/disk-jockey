@@ -598,7 +598,17 @@ export function App() {
     if (e.altKey) { void copyPathOf(node, 'absolute'); return; }
     if (e.metaKey || e.ctrlKey) { toggleChecked(node); return; }
     if (e.shiftKey && anchorId.value) { rangeSelect(node, ordered); return; }
-    selectSingle(node);
+    /* Toggle behavior: click selected = deselect, click unselected = select */
+    if (primaryId.value === node.id) {
+      selected.value = new Set();
+      primaryId.value = null;
+      anchorId.value = null;
+      inspected.value = null;
+      hoverNode.value = null;
+      preview.value = null;
+    } else {
+      selectSingle(node);
+    }
   };
 
   const rowOpen = (node: FileNode) => {
@@ -1089,14 +1099,20 @@ export function App() {
                       tabIndex={0} role="button"
                       aria-label={n.needsPermission ? `${n.name}, permission needed` : n.measuring && n.size === 0 ? `${n.name}, measuring` : `${n.name}, ${formatBytes(n.size)}${isDirOf(n) ? ', click to open' : ', click to inspect'}`}
                       style={blooming.value ? { animationDelay: `${i * 14}ms` } : undefined}
-                      onPointerEnter={() => { hoverNode.value = n; }}
-                      onPointerLeave={() => { if (hoverNode.value?.id === n.id) hoverNode.value = null; }}
-                      onFocus={() => { hoverNode.value = n; }}
-                      onBlur={() => { if (hoverNode.value?.id === n.id) hoverNode.value = null; }}
                       onClick={(e: any) => {
                         if (e.altKey || e.metaKey || e.ctrlKey || (e.shiftKey && anchorId.value)) { rowClick(n, e, ordered); return; }
-                        if (isDirOf(n)) { if (guardPermission(n)) return; handleScan(n.path); return; }
-                        selectSingle(n);
+                        /* Toggle behavior for map segments */
+                        if (primaryId.value === n.id) {
+                          selected.value = new Set();
+                          primaryId.value = null;
+                          anchorId.value = null;
+                          inspected.value = null;
+                          hoverNode.value = null;
+                          preview.value = null;
+                        } else {
+                          if (isDirOf(n)) { if (guardPermission(n)) return; handleScan(n.path); return; }
+                          selectSingle(n);
+                        }
                       }}
                       onDblClick={(e: any) => { e.preventDefault(); e.stopPropagation(); revealNode(n); }}
                       onContextMenu={(e: any) => { e.preventDefault(); e.stopPropagation(); if (!selected.value.has(n.id) && primaryId.value !== n.id) selectSingle(n); openCtxFor(e.clientX, e.clientY, 'item', n.id); }}

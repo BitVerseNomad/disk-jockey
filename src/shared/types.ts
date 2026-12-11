@@ -9,6 +9,7 @@ export type FileKind =
   | 'source'
   | 'document'
   | 'media'
+  | 'app'
   | 'other';
 
 export interface FileNode {
